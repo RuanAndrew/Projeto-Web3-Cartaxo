@@ -4,8 +4,8 @@ import { sair } from "../../services/autenticacao.js";
 
 const adminNavigation = [
   {
-    label: "Profissionais",
-    path: "/admin/profissionais",
+    label: "Cadastrar Usuários",
+    path: "/admin/cadastro",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -23,24 +23,8 @@ const adminNavigation = [
     ),
   },
   {
-    label: "Especialidades",
-    path: "/admin/especialidades",
-    icon: (
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-      </svg>
-    ),
-  },
-  {
-    label: "Pacientes",
-    path: "/admin/pacientes",
+    label: "Lista de Usuários",
+    path: "/admin/usuarios",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -57,38 +41,18 @@ const adminNavigation = [
       </svg>
     ),
   },
-  {
-    label: "Configurar Agenda",
-    path: "/admin/agenda",
-    icon: (
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <circle cx="12" cy="12" r="10" />
-        <polyline points="12 6 12 12 16 14" />
-      </svg>
-    ),
-  },
 ];
 
 const TITLES = {
-  "/admin/profissionais": "Gestão de Profissionais",
-  "/admin/especialidades": "Gestão de Especialidades",
-  "/admin/pacientes": "Gestão de Pacientes",
-  "/admin/agenda": "Configuração de Agenda",
-  "/admin/agenda/calendario": "Calendário da Agenda",
+  "/admin/cadastro": "Cadastro de Usuários e Acessos",
+  "/admin/usuarios": "Usuários Cadastrados",
 };
 
 export default function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
 
-  const pageTitle = TITLES[location.pathname] || "Painel Administrativo";
+  const pageTitle = TITLES[location.pathname] || "Painel do Administrador";
 
   const formattedDate = new Intl.DateTimeFormat("pt-BR", {
     weekday: "long",
@@ -97,7 +61,7 @@ export default function AdminLayout() {
   }).format(new Date());
 
   return (
-    <div className="doctor-shell admin-shell">
+    <div className="doctor-shell superadmin-shell">
       {menuOpen && (
         <button
           type="button"
@@ -109,7 +73,7 @@ export default function AdminLayout() {
 
       <aside className={`doctor-sidebar ${menuOpen ? "sidebar-open" : ""}`}>
         <Link
-          to="/admin/profissionais"
+          to="/admin/cadastro"
           className="brand"
           onClick={() => setMenuOpen(false)}
         >
@@ -118,15 +82,15 @@ export default function AdminLayout() {
           <span className="brand-copy">
             <span className="brand-title-row">
               <strong>Clínica</strong>
-              <span className="workspace-role-tag workspace-role-tag-admin">
+              <span className="workspace-role-tag workspace-role-tag-superadmin">
                 Admin
               </span>
             </span>
-            <small>Gestão administrativa</small>
+            <small>Acesso total · Alto privilégio</small>
           </span>
         </Link>
 
-        <div className="sidebar-section-label">ADMINISTRAÇÃO</div>
+        <div className="sidebar-section-label">ADMINISTRAÇÃO DE ACESSOS</div>
 
         <nav className="doctor-navigation" aria-label="Navegação administrativa">
           {adminNavigation.map((item) => (
@@ -151,6 +115,29 @@ export default function AdminLayout() {
         </div>
 
         <nav className="doctor-navigation" aria-label="Atalhos">
+          <NavLink
+            to="/recepcao/agenda"
+            onClick={() => setMenuOpen(false)}
+            className={({ isActive }) =>
+              `nav-link ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            <span className="nav-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </span>
+            <strong className="nav-title">Central de Recepção</strong>
+          </NavLink>
+
           <NavLink
             to="/agenda"
             onClick={() => setMenuOpen(false)}
@@ -184,8 +171,8 @@ export default function AdminLayout() {
             <div className="profile-avatar">AD</div>
 
             <div className="profile-copy">
-              <strong>Administração</strong>
-              <small>Admin da clínica</small>
+              <strong>Administrador</strong>
+              <small>Gestão de usuários</small>
             </div>
           </div>
 
@@ -228,13 +215,13 @@ export default function AdminLayout() {
             </button>
 
             <div>
-              <p className="topbar-context">Painel administrativo</p>
+              <p className="topbar-context">Painel do Administrador</p>
               <h1 className="topbar-title">{pageTitle}</h1>
             </div>
           </div>
 
           <div className="topbar-right">
-            <span className="topbar-workspace-pill topbar-workspace-pill-admin">
+            <span className="topbar-workspace-pill topbar-workspace-pill-superadmin">
               <span className="topbar-workspace-dot" aria-hidden="true" />
               Modo Admin
             </span>

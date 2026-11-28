@@ -848,7 +848,7 @@ export default function AgendaConfigAdmin() {
             </span>
             <div>
               <h2 className="card-title">
-                Agendar consulta para o médico (Recepção / Admin)
+                Agendar consulta para o médico (Recepção)
               </h2>
               <p className="card-description">
                 Selecione o médico, o paciente, a data e o horário comercial (15
@@ -871,7 +871,7 @@ export default function AgendaConfigAdmin() {
               size="sm"
               onClick={() =>
                 navigate(
-                  `/admin/agenda/calendario${
+                  `/recepcao/agenda/calendario${
                     profissionalId ? `?profissional=${profissionalId}` : ""
                   }`
                 )
@@ -919,7 +919,7 @@ export default function AgendaConfigAdmin() {
                   <button
                     type="button"
                     className="commercial-quick-link"
-                    onClick={() => navigate("/admin/pacientes")}
+                    onClick={() => navigate("/recepcao/pacientes")}
                   >
                     + Cadastrar paciente
                   </button>

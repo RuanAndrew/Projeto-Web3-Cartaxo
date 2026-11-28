@@ -1,8 +1,9 @@
+from datetime import datetime, timezone
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from jose import JWTError
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,8 +22,10 @@ from src.domain.schemas import (
     LoginIn,
     LogoutIn,
     MensagemSaida,
+    RedefinirSenhaIn,
     RenovarIn,
     SessaoOut,
+    StatusUsuarioIn,
     ValidacaoOut,
     UsuarioOut,
 )
@@ -70,6 +73,86 @@ async def cadastrar_usuario(
             status_code=status.HTTP_409_CONFLICT,
             detail="E-mail ou CPF já cadastrado.",
         )
+    await db.refresh(usuario)
+    return UsuarioOut.model_validate(usuario)
+
+
+@router.get("/usuarios", response_model=list[UsuarioOut])
+async def listar_usuarios(
+    perfil: PerfilUsuario | None = Query(default=None),
+    status_filtro: StatusUsuario | None = Query(default=None, alias="status"),
+    busca: str | None = Query(default=None),
+    admin: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> list[UsuarioOut]:
+    consulta = select(Usuario)
+    if perfil is not None:
+        consulta = consulta.where(Usuario.perfil == perfil)
+    if status_filtro is not None:
+        consulta = consulta.where(Usuario.status == status_filtro)
+    if busca and busca.strip():
+        termo = f"%{busca.strip().lower()}%"
+        consulta = consulta.where(
+            or_(
+                Usuario.nome.ilike(termo),
+                Usuario.email.ilike(termo),
+                Usuario.cpf.ilike(termo),
+            )
+        )
+    consulta = consulta.order_by(Usuario.criado_em.desc())
+    usuarios = (await db.execute(consulta)).scalars().all()
+    return [UsuarioOut.model_validate(u) for u in usuarios]
+
+
+@router.patch("/usuarios/{usuario_id}/status", response_model=UsuarioOut)
+async def atualizar_status_usuario(
+    usuario_id: uuid.UUID,
+    dados: StatusUsuarioIn,
+    admin: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> UsuarioOut:
+    usuario = (
+        await db.execute(select(Usuario).where(Usuario.id == usuario_id))
+    ).scalar_one_or_none()
+    if usuario is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuário não encontrado.",
+        )
+    if usuario.id == admin.id and dados.status == StatusUsuario.INATIVO:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Você não pode inativar a sua própria conta de administrador.",
+        )
+
+    usuario.status = dados.status
+    usuario.inativado_em = (
+        datetime.now(timezone.utc)
+        if dados.status == StatusUsuario.INATIVO
+        else None
+    )
+    await db.commit()
+    await db.refresh(usuario)
+    return UsuarioOut.model_validate(usuario)
+
+
+@router.patch("/usuarios/{usuario_id}/senha", response_model=UsuarioOut)
+async def redefinir_senha_usuario(
+    usuario_id: uuid.UUID,
+    dados: RedefinirSenhaIn,
+    admin: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> UsuarioOut:
+    usuario = (
+        await db.execute(select(Usuario).where(Usuario.id == usuario_id))
+    ).scalar_one_or_none()
+    if usuario is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuário não encontrado.",
+        )
+    usuario.senha_hash = hash_senha(dados.senha)
+    await db.commit()
     await db.refresh(usuario)
     return UsuarioOut.model_validate(usuario)
 

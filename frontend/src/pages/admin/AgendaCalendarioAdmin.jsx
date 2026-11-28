@@ -710,7 +710,7 @@ export default function AgendaCalendarioAdmin() {
               size="sm"
               onClick={() =>
                 navigate(
-                  `/admin/agenda${
+                  `/recepcao/agenda${
                     profissionalId ? `?profissional=${profissionalId}` : ""
                   }`
                 )

@@ -19,8 +19,11 @@ import EspecialidadesAdmin from "./pages/admin/EspecialidadesAdmin.jsx";
 import ProfissionaisAdmin from "./pages/admin/ProfissionaisAdmin.jsx";
 import AgendaConfigAdmin from "./pages/admin/AgendaConfigAdmin.jsx";
 import AgendaCalendarioAdmin from "./pages/admin/AgendaCalendarioAdmin.jsx";
+import CadastroUsuariosAdmin from "./pages/admin/CadastroUsuariosAdmin.jsx";
+import ListaUsuariosAdmin from "./pages/admin/ListaUsuariosAdmin.jsx";
 
 import AdminLayout from "./layouts/AdminLayout/index.jsx";
+import ReceptionLayout from "./layouts/ReceptionLayout/index.jsx";
 import DoctorLayout from "./layouts/DoctorLayout/index.jsx";
 import PatientLayout from "./layouts/PatientLayout/index.jsx";
 
@@ -31,11 +34,34 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Login />} />
 
+          {/* NOVO PAINEL DO ADMINISTRADOR: CADASTRO DE CONTAS/SENHAS E LISTA DE USUÁRIOS */}
           <Route path="/admin" element={<AdminLayout />}>
             <Route
               index
-              element={<Navigate to="/admin/profissionais" replace />}
+              element={<Navigate to="/admin/cadastro" replace />}
             />
+            <Route
+              path="cadastro"
+              element={<CadastroUsuariosAdmin />}
+            />
+            <Route
+              path="usuarios"
+              element={<ListaUsuariosAdmin />}
+            />
+          </Route>
+
+          {/* CENTRAL DE RECEPÇÃO (ATENDENTE) */}
+          <Route path="/recepcao" element={<ReceptionLayout />}>
+            <Route
+              index
+              element={<Navigate to="/recepcao/agenda" replace />}
+            />
+            <Route path="agenda" element={<AgendaConfigAdmin />} />
+            <Route
+              path="agenda/calendario"
+              element={<AgendaCalendarioAdmin />}
+            />
+            <Route path="pacientes" element={<Pacientes />} />
             <Route
               path="profissionais"
               element={<ProfissionaisAdmin />}
@@ -44,14 +70,31 @@ export default function App() {
               path="especialidades"
               element={<EspecialidadesAdmin />}
             />
-            <Route path="pacientes" element={<Pacientes />} />
-            <Route path="agenda" element={<AgendaConfigAdmin />} />
-            <Route
-              path="agenda/calendario"
-              element={<AgendaCalendarioAdmin />}
-            />
           </Route>
 
+          {/* REDIRECIONAMENTOS DE COMPATIBILIDADE */}
+          <Route
+            path="/admin/agenda"
+            element={<Navigate to="/recepcao/agenda" replace />}
+          />
+          <Route
+            path="/admin/agenda/calendario"
+            element={<Navigate to="/recepcao/agenda/calendario" replace />}
+          />
+          <Route
+            path="/admin/pacientes"
+            element={<Navigate to="/recepcao/pacientes" replace />}
+          />
+          <Route
+            path="/admin/profissionais"
+            element={<Navigate to="/recepcao/profissionais" replace />}
+          />
+          <Route
+            path="/admin/especialidades"
+            element={<Navigate to="/recepcao/especialidades" replace />}
+          />
+
+          {/* ÁREA MÉDICA */}
           <Route element={<DoctorLayout />}>
             <Route path="/agenda" element={<Agenda />} />
             <Route path="/historico" element={<HistoricoAgenda />} />
@@ -68,9 +111,10 @@ export default function App() {
 
           <Route
             path="/pacientes"
-            element={<Navigate to="/admin/pacientes" replace />}
+            element={<Navigate to="/recepcao/pacientes" replace />}
           />
 
+          {/* PORTAL DO PACIENTE */}
           <Route element={<PatientLayout />}>
             <Route path="/portal" element={<Portal />} />
             <Route path="/portal/receitas" element={<Receitas />} />

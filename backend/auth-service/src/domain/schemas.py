@@ -41,9 +41,19 @@ class CadastroIn(BaseModel):
 
     nome: str = Field(min_length=1, max_length=150)
     email: EmailStr
-    senha: str = Field(min_length=8, max_length=72)
+    senha: str = Field(min_length=6, max_length=72)
     perfil: PerfilUsuario
     cpf: str | None = Field(default=None, pattern="^[0-9]{11}$")
+
+
+class StatusUsuarioIn(BaseModel):
+
+    status: StatusUsuario
+
+
+class RedefinirSenhaIn(BaseModel):
+
+    senha: str = Field(min_length=6, max_length=72)
 
 
 class LoginIn(BaseModel):

@@ -160,12 +160,35 @@ export default function DoctorLayout() {
         </nav>
 
         <div className="sidebar-section-label sidebar-section-spaced">
-          ADMINISTRAÇÃO
+          OUTROS PAINÉIS
         </div>
 
-        <nav className="doctor-navigation" aria-label="Administração">
+        <nav className="doctor-navigation" aria-label="Outros painéis">
           <NavLink
-            to="/admin/profissionais"
+            to="/recepcao/agenda"
+            onClick={() => setMenuOpen(false)}
+            className={({ isActive }) =>
+              `nav-link ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            <span className="nav-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </span>
+            <strong className="nav-title">Central de Recepção</strong>
+          </NavLink>
+
+          <NavLink
+            to="/admin/cadastro"
             onClick={() => setMenuOpen(false)}
             className={({ isActive }) =>
               `nav-link ${isActive ? "nav-link-active" : ""}`

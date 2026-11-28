@@ -1,23 +1,30 @@
 import { API_URL } from "../config/env.js";
 import { ApiError, mensagemPorStatus } from "../utils/api.js";
 import {
+  garantirSessaoValida,
   obterRefreshToken,
   obterToken,
   removerSessao,
+  removerToken,
   salvarPerfil,
   salvarRefreshToken,
   salvarToken,
 } from "../utils/auth.js";
 
-async function postJson(caminho, corpo, { token } = {}) {
+async function requestJson(caminho, { method = "GET", corpo, token } = {}) {
   let resposta;
   try {
-    const cabecalhos = { "Content-Type": "application/json" };
-    if (token) cabecalhos.Authorization = `Bearer ${token}`;
+    const cabecalhos = {};
+    if (corpo !== undefined) {
+      cabecalhos["Content-Type"] = "application/json";
+    }
+    if (token) {
+      cabecalhos.Authorization = `Bearer ${token}`;
+    }
     resposta = await fetch(`${API_URL}${caminho}`, {
-      method: "POST",
+      method,
       headers: cabecalhos,
-      body: JSON.stringify(corpo),
+      body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
     });
   } catch {
     throw new ApiError(0, "Não foi possível conectar ao servidor.");
@@ -26,17 +33,46 @@ async function postJson(caminho, corpo, { token } = {}) {
   if (!resposta.ok) {
     let detalhe = "";
     try {
-      detalhe = (await resposta.json()).detail;
+      const errJson = await resposta.json();
+      if (typeof errJson?.detail === "string") {
+        detalhe = errJson.detail;
+      } else if (Array.isArray(errJson?.detail) && errJson.detail.length > 0) {
+        detalhe = errJson.detail
+          .map((item) => item.msg || JSON.stringify(item))
+          .join("; ");
+      }
     } catch {}
-    throw new ApiError(resposta.status, mensagemPorStatus(resposta.status, detalhe));
+    throw new ApiError(
+      resposta.status,
+      mensagemPorStatus(resposta.status, detalhe)
+    );
   }
   return resposta.json();
 }
 
+async function requestAutenticado(caminho, opcoes = {}) {
+  let token = obterToken() || (await garantirSessaoValida());
+  try {
+    return await requestJson(caminho, { ...opcoes, token });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      removerToken();
+      token = await garantirSessaoValida();
+      if (token) {
+        return await requestJson(caminho, { ...opcoes, token });
+      }
+    }
+    throw err;
+  }
+}
+
 export async function entrar(email, senha) {
-  const sessao = await postJson("/auth/login", {
-    email: email.trim(),
-    senha,
+  const sessao = await requestJson("/auth/login", {
+    method: "POST",
+    corpo: {
+      email: email.trim(),
+      senha,
+    },
   });
   salvarToken(sessao.access_token);
   salvarRefreshToken(sessao.refresh_token);
@@ -49,10 +85,46 @@ export async function sair() {
   const refresh = obterRefreshToken();
   if (token) {
     try {
-      await postJson("/auth/logout", { refresh_token: refresh }, { token });
+      await requestJson("/auth/logout", {
+        method: "POST",
+        corpo: { refresh_token: refresh },
+        token,
+      });
     } catch {
       removerSessao();
     }
   }
   removerSessao();
+}
+
+export async function listarUsuarios(filtros = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filtros).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "" && v !== "TODOS") {
+      params.set(k, String(v));
+    }
+  });
+  const qs = params.toString();
+  return requestAutenticado(`/auth/usuarios${qs ? `?${qs}` : ""}`);
+}
+
+export async function cadastrarUsuario(dados) {
+  return requestAutenticado("/auth/register", {
+    method: "POST",
+    corpo: dados,
+  });
+}
+
+export async function alterarStatusUsuario(usuarioId, status) {
+  return requestAutenticado(`/auth/usuarios/${usuarioId}/status`, {
+    method: "PATCH",
+    corpo: { status },
+  });
+}
+
+export async function redefinirSenhaUsuario(usuarioId, senha) {
+  return requestAutenticado(`/auth/usuarios/${usuarioId}/senha`, {
+    method: "PATCH",
+    corpo: { senha },
+  });
 }

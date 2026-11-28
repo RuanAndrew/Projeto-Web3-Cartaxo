@@ -6,15 +6,17 @@ import { ApiError } from "../utils/api.js";
 import { rotaPorPerfil } from "../utils/auth.js";
 import { entrar, sair } from "../services/autenticacao.js";
 
-// A aba escolhida (Médico | Paciente | Admin) é só uma orientação visual.
-// Quem decide o perfil, a área e as permissões é o servidor (claim "perfil" do token).
+// As 4 opções de perfil de acesso da clínica: Médico, Atendente, Paciente e Admin.
+// Quem decide o perfil real e as permissões é o servidor (claim "perfil" do token).
 const ROLE_OPTIONS = [
   {
     id: "doctor",
     label: "Médico",
     title: "Área Médica",
-    description: "Agenda clínica, atendimentos e prontuários eletrônicos.",
-    placeholder: "medico@clinica.com.br",
+    description: "Agenda do dia, consultas e prontuários eletrônicos.",
+    placeholder: "profissional@clinica.dev",
+    demoEmail: "profissional@clinica.dev",
+    demoPass: "prof123",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -32,11 +34,42 @@ const ROLE_OPTIONS = [
     ),
   },
   {
+    id: "attendant",
+    label: "Atendente",
+    title: "Central de Recepção",
+    description:
+      "Agendamento de consultas, cadastro de pacientes, profissionais e especialidades.",
+    placeholder: "atendente@clinica.dev",
+    demoEmail: "atendente@clinica.dev",
+    demoPass: "atende123",
+    icon: (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <rect x="3" y="4" width="18" height="18" rx="2" />
+        <line x1="16" y1="2" x2="16" y2="6" />
+        <line x1="8" y1="2" x2="8" y2="6" />
+        <line x1="3" y1="10" x2="21" y2="10" />
+        <path d="M8 14h.01" />
+        <path d="M12 14h.01" />
+        <path d="M16 14h.01" />
+      </svg>
+    ),
+  },
+  {
     id: "patient",
     label: "Paciente",
     title: "Portal do Paciente",
     description: "Acompanhamento do tratamento, exercícios diários e receitas.",
-    placeholder: "paciente@exemplo.com",
+    placeholder: "paciente@clinica.dev",
+    demoEmail: "paciente@clinica.dev",
+    demoPass: "paciente123",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -54,9 +87,12 @@ const ROLE_OPTIONS = [
   {
     id: "admin",
     label: "Admin",
-    title: "Painel Administrativo",
-    description: "Gestão de profissionais, especialidades e configuração de agendas.",
-    placeholder: "admin@clinica.com.br",
+    title: "Painel do Administrador",
+    description:
+      "Cadastro de médicos, atendentes e pacientes, criação de senhas e lista de usuários.",
+    placeholder: "admin@clinica.dev",
+    demoEmail: "admin@clinica.dev",
+    demoPass: "admin123",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -78,8 +114,15 @@ const ROLE_OPTIONS = [
 const ROLE_POR_PERFIL = {
   ADMIN: "admin",
   PROFISSIONAL: "doctor",
-  ATENDENTE: "doctor",
+  ATENDENTE: "attendant",
   PACIENTE: "patient",
+};
+
+const NOME_PERFIL_LEGIVEL = {
+  ADMIN: "Admin",
+  PROFISSIONAL: "Médico",
+  ATENDENTE: "Atendente",
+  PACIENTE: "Paciente",
 };
 
 export default function Login() {
@@ -111,9 +154,9 @@ export default function Login() {
       // A aba escolhida precisa corresponder ao perfil real da conta.
       if (ROLE_POR_PERFIL[perfil] !== role) {
         await sair();
+        const nomeCorreto = NOME_PERFIL_LEGIVEL[perfil] || perfil || "desconhecido";
         setError(
-          `Esta conta é do perfil "${perfil ? perfil.toLowerCase() : "desconhecido"}". ` +
-            "Selecione a aba correspondente e tente novamente."
+          `Esta conta pertence ao perfil "${nomeCorreto}". Selecione a opção "${nomeCorreto}" acima e tente novamente.`
         );
         return;
       }
@@ -145,19 +188,18 @@ export default function Login() {
         <div className="login-visual-content">
           <span className="login-kicker">CUIDADO CONECTADO</span>
 
-          <h1>
-            Tecnologia a serviço de um cuidado mais humano.
-          </h1>
+          <h1>Tecnologia a serviço de um cuidado mais humano.</h1>
 
           <p>
-            Uma experiência integrada para profissionais de saúde e
-            pacientes, do agendamento ao acompanhamento terapêutico.
+            Uma experiência integrada para profissionais de saúde, recepção,
+            administração e pacientes, do agendamento ao acompanhamento
+            terapêutico.
           </p>
 
           <div className="login-feature-list">
             <div>
               <span className="feature-check">✓</span>
-              <span>Organização da rotina clínica</span>
+              <span>Organização da rotina clínica e recepção</span>
             </div>
 
             <div>
@@ -167,7 +209,7 @@ export default function Login() {
 
             <div>
               <span className="feature-check">✓</span>
-              <span>Histórico clínico centralizado</span>
+              <span>Gestão de acessos e histórico centralizado</span>
             </div>
           </div>
         </div>
@@ -189,22 +231,28 @@ export default function Login() {
           <h2 className="login-heading">Acesse sua conta</h2>
 
           <p className="login-subtitle">
-            Escolha seu perfil de acesso e informe suas credenciais para
-            entrar na plataforma.
+            Escolha seu perfil de acesso e informe suas credenciais para entrar
+            na plataforma.
           </p>
 
-          <form className="login-form" onSubmit={handleSubmit}>
+          <form
+            className={`login-form ${
+              role === "admin" ? "login-form-superadmin" : ""
+            }`}
+            onSubmit={handleSubmit}
+          >
             <fieldset className="role-fieldset">
               <legend>Perfil de acesso</legend>
 
-              {/* Seletor Segmentado Elegante (Médico | Paciente | Admin) */}
+              {/* Seletor Segmentado com as 4 Opções (Médico | Atendente | Paciente | Admin) */}
               <div
-                className="role-segmented"
+                className="role-segmented role-segmented-4"
                 role="tablist"
                 aria-label="Selecione o perfil de acesso"
               >
                 {ROLE_OPTIONS.map((option) => {
                   const isActive = role === option.id;
+                  const isSuperAdmin = option.id === "admin";
                   return (
                     <button
                       key={option.id}
@@ -213,8 +261,15 @@ export default function Login() {
                       aria-selected={isActive}
                       className={`role-segment ${
                         isActive ? "role-segment-active" : ""
+                      } ${
+                        isActive && isSuperAdmin
+                          ? "role-segment-active-superadmin"
+                          : ""
                       }`}
-                      onClick={() => setRole(option.id)}
+                      onClick={() => {
+                        setRole(option.id);
+                        setError("");
+                      }}
                     >
                       <span className="role-segment-icon">{option.icon}</span>
                       <span className="role-segment-label">{option.label}</span>
@@ -224,7 +279,12 @@ export default function Login() {
               </div>
 
               {/* Resumo Contextual do Perfil Selecionado */}
-              <div className="role-context-card" aria-live="polite">
+              <div
+                className={`role-context-card ${
+                  role === "admin" ? "role-context-card-superadmin" : ""
+                }`}
+                aria-live="polite"
+              >
                 <span className="role-context-icon">{activeRole.icon}</span>
                 <div className="role-context-copy">
                   <strong>{activeRole.title}</strong>
@@ -278,22 +338,32 @@ export default function Login() {
             </Btn>
           </form>
 
-          {/* Credenciais de desenvolvimento: só aparecem no `npm run dev`. */}
+          {/* Credenciais de desenvolvimento do perfil selecionado */}
           {import.meta.env.DEV && (
             <div className="demo-notice">
               <span aria-hidden="true">ⓘ</span>
-              <p>
-                <strong>Contas de demonstração</strong> criadas pelo
-                auth-service — administrador:{" "}
-                <code>admin@clinica.dev</code> / <code>admin123</code>. Outros
-                usuários precisam ser cadastrados por um administrador.
-              </p>
+              <div className="demo-notice-body">
+                <p>
+                  <strong>Conta de demonstração ({activeRole.label}):</strong>{" "}
+                  <code>{activeRole.demoEmail}</code> /{" "}
+                  <code>{activeRole.demoPass}</code>
+                </p>
+                <button
+                  type="button"
+                  className="demo-fill-btn"
+                  onClick={() => {
+                    setEmail(activeRole.demoEmail);
+                    setPassword(activeRole.demoPass);
+                    setError("");
+                  }}
+                >
+                  Preencher credenciais de {activeRole.label}
+                </button>
+              </div>
             </div>
           )}
 
-          <p className="login-legal">
-            Ambiente acadêmico · Dados fictícios
-          </p>
+          <p className="login-legal">Ambiente acadêmico · Dados fictícios</p>
         </div>
       </section>
     </main>

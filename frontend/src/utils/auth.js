@@ -124,9 +124,10 @@ export async function garantirSessaoValida() {
 export function rotaPorPerfil(perfil) {
   switch (perfil) {
     case "ADMIN":
-      return "/admin/profissionais";
-    case "PROFISSIONAL":
+      return "/admin/cadastro";
     case "ATENDENTE":
+      return "/recepcao/agenda";
+    case "PROFISSIONAL":
       return "/agenda";
     case "PACIENTE":
       return "/portal";
