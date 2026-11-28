@@ -99,7 +99,11 @@ export default function DoctorLayout() {
   const { showToast } = useToast();
   const location = useLocation();
   const usuario = obterUsuario();
-  const nomeExibicao = usuario?.nome || "Médico(a)";
+  const nomeBruto = usuario?.nome || "";
+  const nomeExibicao =
+    !nomeBruto || nomeBruto === "Profissional de Teste"
+      ? "Ana"
+      : nomeBruto;
   const iniciais = obterIniciais(nomeExibicao);
 
   const pageTitle = location.pathname.startsWith("/prontuario/")

@@ -246,6 +246,12 @@ async def criar_agendamento(
             detail="Paciente só pode criar agendamentos para si mesmo.",
         )
 
+    if usuario.perfil == "PROFISSIONAL" and dados.profissional_id != usuario.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="O médico só pode agendar consultas para si mesmo.",
+        )
+
     await _verificar_conflito_com_lock(
         db=db,
         profissional_id=dados.profissional_id,

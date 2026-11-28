@@ -42,7 +42,7 @@ async def seed_admin() -> bool:
 async def seed_usuarios_genericos() -> int:
     contas = [
         (
-            "Profissional de Teste",
+            "Ana",
             settings.profissional_email,
             settings.profissional_senha,
             PerfilUsuario.PROFISSIONAL,
@@ -68,7 +68,15 @@ async def seed_usuarios_genericos() -> int:
                 await db.execute(select(Usuario).where(Usuario.email == email))
             ).scalar_one_or_none()
             if existe:
-                print(f"[seed] {perfil.value} já existe ({email}); nada a fazer.")
+                if (
+                    perfil == PerfilUsuario.PROFISSIONAL
+                    and existe.nome == "Profissional de Teste"
+                ):
+                    existe.nome = nome
+                    await db.commit()
+                    print(f"[seed] Nome do PROFISSIONAL atualizado para {nome} ({email})")
+                else:
+                    print(f"[seed] {perfil.value} já existe ({email}); nada a fazer.")
                 continue
 
             usuario = Usuario(

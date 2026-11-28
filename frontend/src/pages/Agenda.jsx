@@ -9,6 +9,7 @@ import {
   garantirSessaoValida,
   lerPayload,
   obterToken,
+  obterUsuario,
   removerToken,
 } from "../utils/auth.js";
 
@@ -484,6 +485,55 @@ export default function Agenda() {
     return token ? lerPayload(token) : null;
   }, []);
 
+  const usuarioSessao = useMemo(() => obterUsuario(), []);
+
+  // Identifica o próprio médico logado para que ele só agende consultas para si mesmo
+  const meuProfissionalUuid = useMemo(() => {
+    if (
+      usuarioAtual?.sub &&
+      UUID_REGEX.test(String(usuarioAtual.sub))
+    ) {
+      return String(usuarioAtual.sub);
+    }
+    return PROFISSIONAL_UUID_PADRAO;
+  }, [usuarioAtual]);
+
+  const meuProfissionalCadastro = useMemo(() => {
+    const emailLogado = String(usuarioSessao?.email || "").trim().toLowerCase();
+    const nomeLogado = normalizarTexto(
+      usuarioSessao?.nome === "Profissional de Teste"
+        ? "Ana"
+        : usuarioSessao?.nome || ""
+    );
+
+    return (
+      profissionaisLista.find(
+        (p) =>
+          (emailLogado &&
+            String(p?.email || "").trim().toLowerCase() === emailLogado) ||
+          (nomeLogado && normalizarTexto(p?.nome) === nomeLogado) ||
+          String(p?.uuid || "").toLowerCase() ===
+            meuProfissionalUuid.toLowerCase()
+      ) ||
+      profissionaisLista[0] ||
+      null
+    );
+  }, [profissionaisLista, usuarioSessao, meuProfissionalUuid]);
+
+  const nomeMedicoLogado = useMemo(() => {
+    const nomeSessao = String(usuarioSessao?.nome || "").trim();
+    if (nomeSessao && nomeSessao !== "Profissional de Teste") {
+      return nomeSessao;
+    }
+    return meuProfissionalCadastro?.nome || "Ana";
+  }, [usuarioSessao, meuProfissionalCadastro]);
+
+  const especialidadeMedicoLogado = useMemo(() => {
+    return (
+      meuProfissionalCadastro?.especialidades?.[0]?.nome || "Fonoaudiologia"
+    );
+  }, [meuProfissionalCadastro]);
+
   async function carregarCatalogos() {
     const mapa = {};
     try {
@@ -858,10 +908,18 @@ export default function Agenda() {
           : apt.status;
       const statusInfo = getAppointmentStatus(statusNormalizado);
       const pac = pacientesMap[String(apt.paciente_id || "").toLowerCase()];
-      const prof =
-        profissionaisMap[String(apt.profissional_id || "").toLowerCase()];
-      const especialidadeProf =
-        prof?.especialidades?.[0]?.nome || "Atendimento Clínico";
+      const ehMinhaConsulta =
+        String(apt.profissional_id || "").toLowerCase() ===
+        meuProfissionalUuid.toLowerCase();
+      const prof = ehMinhaConsulta
+        ? meuProfissionalCadastro
+        : profissionaisMap[String(apt.profissional_id || "").toLowerCase()];
+      const especialidadeProf = ehMinhaConsulta
+        ? especialidadeMedicoLogado
+        : prof?.especialidades?.[0]?.nome || "Atendimento Clínico";
+      const nomeProfExibicao = ehMinhaConsulta
+        ? nomeMedicoLogado
+        : prof?.nome || nomeMedicoLogado;
       const isTeleconsulta = apt.modalidade === "teleconsulta";
       const nomePaciente = obterNomePaciente(pac);
 
@@ -877,12 +935,20 @@ export default function Agenda() {
           nome: nomePaciente || "Paciente cadastrado",
           iniciais: nomePaciente ? initialsFromName(nomePaciente) : "PC",
           especialidade: especialidadeProf,
-          profissionalNome: prof?.nome || null,
+          profissionalNome: nomeProfExibicao,
           modalidadeLabel: isTeleconsulta ? "Teleconsulta" : "Presencial",
         },
       };
     });
-  }, [appointments, pacientesMap, profissionaisMap]);
+  }, [
+    appointments,
+    pacientesMap,
+    profissionaisMap,
+    meuProfissionalUuid,
+    meuProfissionalCadastro,
+    especialidadeMedicoLogado,
+    nomeMedicoLogado,
+  ]);
 
   // Na tela principal de Agenda, exibimos SOMENTE os pacientes agendados para o dia atual (hoje)
   const todayAppointments = useMemo(() => {
@@ -963,16 +1029,9 @@ export default function Agenda() {
   }, [todayAppointments]);
 
   function handleNewAppointment() {
-    const defaultProfId =
-      profissionaisLista[0]?.uuid
-        ? String(profissionaisLista[0].uuid)
-        : usuarioAtual?.perfil === "PROFISSIONAL" && usuarioAtual?.sub
-          ? String(usuarioAtual.sub)
-          : PROFISSIONAL_UUID_PADRAO;
-
     setFormData({
       ...initialFormData,
-      profissional_id: defaultProfId,
+      profissional_id: meuProfissionalUuid,
       data: obterHojeLocalIso(),
     });
     setShowForm((prev) => !prev);
@@ -994,7 +1053,8 @@ export default function Agenda() {
     if (saving) return;
 
     const pacienteId = formData.paciente_id.trim();
-    const profissionalId = formData.profissional_id.trim();
+    // O médico logado só pode agendar consulta para si mesmo
+    const profissionalId = meuProfissionalUuid;
     const duracao = Number(formData.duracao_minutos);
 
     if (!UUID_REGEX.test(pacienteId) || !UUID_REGEX.test(profissionalId)) {
@@ -1498,7 +1558,7 @@ export default function Agenda() {
         {showForm && (
           <Card
             title="Agendar nova consulta"
-            description="Selecione o paciente, profissional, modalidade e horário."
+            description="Selecione o paciente, a modalidade, a data e o horário para a sua agenda."
           >
             <form
               className="doctor-new-appointment-form"
@@ -1521,21 +1581,16 @@ export default function Agenda() {
                   }
                 />
 
-                <SearchableCombobox
-                  id="agenda-select-profissional"
-                  label="Profissional"
-                  placeholder="Pesquisar por nome, registro ou especialidade..."
-                  value={formData.profissional_id}
-                  options={opcoesProfissionais}
-                  selectedOption={profissionalSelecionadoOption}
-                  searching={buscandoProfissionaisServer}
-                  hintText="Nome, CRM/CRFa ou especialidade"
-                  emptyMessage="Nenhum profissional encontrado com esse termo."
-                  onSearchChange={setBuscaProfissionalForm}
-                  onSelect={(val) =>
-                    setFormData((curr) => ({ ...curr, profissional_id: val }))
-                  }
-                />
+                <label className="patient-field">
+                  <span>Médico responsável (você)</span>
+                  <input
+                    type="text"
+                    readOnly
+                    disabled
+                    value={`Dr(a). ${nomeMedicoLogado} · ${especialidadeMedicoLogado}`}
+                    title="O médico logado só pode marcar consultas para a sua própria agenda"
+                  />
+                </label>
 
                 <label className="patient-field">
                   <span>Modalidade</span>

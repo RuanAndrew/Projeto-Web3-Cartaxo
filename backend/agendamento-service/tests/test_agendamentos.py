@@ -166,6 +166,23 @@ async def test_paciente_nao_pode_agendar_para_outro_paciente(client: AsyncClient
     assert resp.status_code == 403
 
 
+async def test_profissional_nao_pode_agendar_para_outro_profissional(client: AsyncClient):
+    meu_prof_id = uuid.uuid4()
+    outro_prof_id = uuid.uuid4()
+    token = gerar_token("PROFISSIONAL", user_id=meu_prof_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    data_futura = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+
+    payload = {
+        "paciente_id": str(uuid.uuid4()),
+        "profissional_id": str(outro_prof_id),
+        "data_hora": data_futura,
+        "duracao_minutos": 30,
+    }
+    resp = await client.post("/agendamentos", json=payload, headers=headers)
+    assert resp.status_code == 403
+
+
 async def test_cancelar_e_bloquear_reativacao_por_paciente(client: AsyncClient):
     paciente_id = uuid.uuid4()
     token_paciente = gerar_token("PACIENTE", user_id=paciente_id)
