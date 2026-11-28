@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { sair } from "../../services/autenticacao.js";
+import { obterUsuario } from "../../utils/auth.js";
 import { useToast } from "../../components/ToastProvider.jsx";
 
 const clinicalNavigation = [
@@ -86,10 +87,20 @@ const upcomingModules = [
   },
 ];
 
+function obterIniciais(nome = "") {
+  const partes = String(nome || "").trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return "MD";
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+}
+
 export default function DoctorLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { showToast } = useToast();
   const location = useLocation();
+  const usuario = obterUsuario();
+  const nomeExibicao = usuario?.nome || "Médico(a)";
+  const iniciais = obterIniciais(nomeExibicao);
 
   const pageTitle = location.pathname.startsWith("/prontuario/")
     ? "Prontuário eletrônico"
@@ -160,58 +171,6 @@ export default function DoctorLayout() {
         </nav>
 
         <div className="sidebar-section-label sidebar-section-spaced">
-          OUTROS PAINÉIS
-        </div>
-
-        <nav className="doctor-navigation" aria-label="Outros painéis">
-          <NavLink
-            to="/recepcao/agenda"
-            onClick={() => setMenuOpen(false)}
-            className={({ isActive }) =>
-              `nav-link ${isActive ? "nav-link-active" : ""}`
-            }
-          >
-            <span className="nav-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            </span>
-            <strong className="nav-title">Central de Recepção</strong>
-          </NavLink>
-
-          <NavLink
-            to="/admin/cadastro"
-            onClick={() => setMenuOpen(false)}
-            className={({ isActive }) =>
-              `nav-link ${isActive ? "nav-link-active" : ""}`
-            }
-          >
-            <span className="nav-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
-            </span>
-            <strong className="nav-title">Painel Admin</strong>
-          </NavLink>
-        </nav>
-
-        <div className="sidebar-section-label sidebar-section-spaced">
           OUTROS MÓDULOS
         </div>
 
@@ -231,10 +190,10 @@ export default function DoctorLayout() {
 
         <div className="sidebar-footer-card">
           <div className="sidebar-profile">
-            <div className="profile-avatar">MS</div>
+            <div className="profile-avatar">{iniciais}</div>
 
             <div className="profile-copy">
-              <strong>Mariana Santos</strong>
+              <strong>{nomeExibicao}</strong>
               <small>Médico(a)</small>
             </div>
           </div>
@@ -301,7 +260,7 @@ export default function DoctorLayout() {
               ♧
             </button>
 
-            <div className="topbar-avatar">MS</div>
+            <div className="topbar-avatar">{iniciais}</div>
           </div>
         </header>
 

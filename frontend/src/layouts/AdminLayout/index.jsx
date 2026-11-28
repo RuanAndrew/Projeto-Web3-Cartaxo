@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { sair } from "../../services/autenticacao.js";
+import { obterUsuario } from "../../utils/auth.js";
 
 const adminNavigation = [
   {
@@ -48,9 +49,19 @@ const TITLES = {
   "/admin/usuarios": "Usuários Cadastrados",
 };
 
+function obterIniciais(nome = "") {
+  const partes = String(nome || "").trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return "AD";
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+}
+
 export default function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
+  const usuario = obterUsuario();
+  const nomeExibicao = usuario?.nome || "Administrador";
+  const iniciais = obterIniciais(nomeExibicao);
 
   const pageTitle = TITLES[location.pathname] || "Painel do Administrador";
 
@@ -110,69 +121,15 @@ export default function AdminLayout() {
           ))}
         </nav>
 
-        <div className="sidebar-section-label sidebar-section-spaced">
-          ATALHOS
-        </div>
-
-        <nav className="doctor-navigation" aria-label="Atalhos">
-          <NavLink
-            to="/recepcao/agenda"
-            onClick={() => setMenuOpen(false)}
-            className={({ isActive }) =>
-              `nav-link ${isActive ? "nav-link-active" : ""}`
-            }
-          >
-            <span className="nav-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            </span>
-            <strong className="nav-title">Central de Recepção</strong>
-          </NavLink>
-
-          <NavLink
-            to="/agenda"
-            onClick={() => setMenuOpen(false)}
-            className={({ isActive }) =>
-              `nav-link ${isActive ? "nav-link-active" : ""}`
-            }
-          >
-            <span className="nav-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="3" y="4" width="18" height="18" rx="2" />
-                <line x1="16" y1="2" x2="16" y2="6" />
-                <line x1="8" y1="2" x2="8" y2="6" />
-                <line x1="3" y1="10" x2="21" y2="10" />
-              </svg>
-            </span>
-            <strong className="nav-title">Área Médica</strong>
-          </NavLink>
-        </nav>
-
         <div className="sidebar-spacer" />
 
         <div className="sidebar-footer-card">
           <div className="sidebar-profile">
-            <div className="profile-avatar">AD</div>
+            <div className="profile-avatar">{iniciais}</div>
 
             <div className="profile-copy">
-              <strong>Administrador</strong>
-              <small>Gestão de usuários</small>
+              <strong>{nomeExibicao}</strong>
+              <small>Administrador</small>
             </div>
           </div>
 
@@ -226,7 +183,7 @@ export default function AdminLayout() {
               Modo Admin
             </span>
             <span className="topbar-date">{formattedDate}</span>
-            <div className="topbar-avatar">AD</div>
+            <div className="topbar-avatar">{iniciais}</div>
           </div>
         </header>
 

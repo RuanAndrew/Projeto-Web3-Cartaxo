@@ -31,5 +31,5 @@ ROLES_LEITURA = ("admin", "administrador", "atendente", "recepcao", "recepção"
 ROLES_ESCRITA = ("admin", "administrador", "atendente", "recepcao", "recepção")
 
 admin_staff = require_roles(*ROLES_LEITURA)
-admin_only = require_roles("admin", "administrador")
+admin_only = require_roles(*ROLES_ESCRITA)
 service_only = require_roles("service", "servico", "serviço")

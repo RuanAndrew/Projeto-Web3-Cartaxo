@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import Btn from "../components/Btn.jsx";
 import { ApiError } from "../utils/api.js";
@@ -126,13 +126,25 @@ const NOME_PERFIL_LEGIVEL = {
 };
 
 export default function Login() {
-  const [role, setRole] = useState("doctor");
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const [role, setRole] = useState(
+    location.state?.requiredRole || "doctor"
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(location.state?.aviso || "");
   const [carregando, setCarregando] = useState(false);
 
-  const navigate = useNavigate();
+  useEffect(() => {
+    if (location.state?.requiredRole) {
+      setRole(location.state.requiredRole);
+    }
+    if (location.state?.aviso) {
+      setError(location.state.aviso);
+    }
+  }, [location.state]);
 
   const activeRole =
     ROLE_OPTIONS.find((option) => option.id === role) || ROLE_OPTIONS[0];

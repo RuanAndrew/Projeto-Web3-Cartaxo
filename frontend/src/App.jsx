@@ -1,12 +1,20 @@
+import { useEffect, useState } from "react";
 import {
   BrowserRouter,
   Navigate,
   Route,
   Routes,
+  useLocation,
 } from "react-router-dom";
 
 import { Pacientes, PatientProfile } from "./pages/Pacientes.jsx";
 import { ToastProvider } from "./components/ToastProvider.jsx";
+import { API_URL } from "./config/env.js";
+import {
+  lerPayload,
+  obterToken,
+  removerSessao,
+} from "./utils/auth.js";
 
 import Login from "./pages/Login.jsx";
 import Agenda from "./pages/Agenda.jsx";
@@ -27,6 +35,97 @@ import ReceptionLayout from "./layouts/ReceptionLayout/index.jsx";
 import DoctorLayout from "./layouts/DoctorLayout/index.jsx";
 import PatientLayout from "./layouts/PatientLayout/index.jsx";
 
+const ABA_LOGIN_POR_PERFIL = {
+  ADMIN: {
+    role: "admin",
+    nome: "Admin",
+  },
+  ATENDENTE: {
+    role: "attendant",
+    nome: "Atendente",
+  },
+  PROFISSIONAL: {
+    role: "doctor",
+    nome: "Médico",
+  },
+  PACIENTE: {
+    role: "patient",
+    nome: "Paciente",
+  },
+};
+
+function RotaProtegida({ perfisPermitidos, children }) {
+  const location = useLocation();
+  const token = obterToken();
+  const payload = token ? lerPayload(token) : null;
+  const perfilAtual = payload?.perfil ? String(payload.perfil).toUpperCase() : null;
+
+  const [validandoBackend, setValidandoBackend] = useState(true);
+  const [sessaoValidaBackend, setSessaoValidaBackend] = useState(true);
+
+  const autorizadoLocal =
+    Boolean(token) &&
+    Boolean(perfilAtual) &&
+    perfisPermitidos.includes(perfilAtual);
+
+  useEffect(() => {
+    let ativo = true;
+    async function validarNoServidor() {
+      if (!autorizadoLocal || !token) {
+        if (ativo) setValidandoBackend(false);
+        return;
+      }
+      try {
+        const resp = await fetch(`${API_URL}/auth/validate`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!ativo) return;
+        if (!resp.ok) {
+          removerSessao();
+          setSessaoValidaBackend(false);
+        } else {
+          const dados = await resp.json();
+          const perfilServidor = String(dados?.perfil || "").toUpperCase();
+          if (!dados?.valido || !perfisPermitidos.includes(perfilServidor)) {
+            setSessaoValidaBackend(false);
+          } else {
+            setSessaoValidaBackend(true);
+          }
+        }
+      } catch {
+        // Se o auth-service estiver temporariamente indisponível, mantém a validação do JWT local
+        if (ativo) setSessaoValidaBackend(true);
+      } finally {
+        if (ativo) setValidandoBackend(false);
+      }
+    }
+    validarNoServidor();
+    return () => {
+      ativo = false;
+    };
+  }, [autorizadoLocal, token, location.pathname, perfisPermitidos]);
+
+  const infoAlvo = ABA_LOGIN_POR_PERFIL[perfisPermitidos[0]] || {
+    role: "doctor",
+    nome: perfisPermitidos[0],
+  };
+
+  if (!autorizadoLocal || (!validandoBackend && !sessaoValidaBackend)) {
+    return (
+      <Navigate
+        to="/"
+        replace
+        state={{
+          requiredRole: infoAlvo.role,
+          aviso: `Autenticação necessária: faça login com uma conta de ${infoAlvo.nome} para acessar esta área.`,
+        }}
+      />
+    );
+  }
+
+  return children;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -34,8 +133,15 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Login />} />
 
-          {/* NOVO PAINEL DO ADMINISTRADOR: CADASTRO DE CONTAS/SENHAS E LISTA DE USUÁRIOS */}
-          <Route path="/admin" element={<AdminLayout />}>
+          {/* PAINEL DO ADMINISTRADOR (EXCLUSIVO PARA PERFIL ADMIN AUTENTICADO) */}
+          <Route
+            path="/admin"
+            element={
+              <RotaProtegida perfisPermitidos={["ADMIN"]}>
+                <AdminLayout />
+              </RotaProtegida>
+            }
+          >
             <Route
               index
               element={<Navigate to="/admin/cadastro" replace />}
@@ -50,8 +156,15 @@ export default function App() {
             />
           </Route>
 
-          {/* CENTRAL DE RECEPÇÃO (ATENDENTE) */}
-          <Route path="/recepcao" element={<ReceptionLayout />}>
+          {/* CENTRAL DE RECEPÇÃO (EXCLUSIVO PARA PERFIL ATENDENTE AUTENTICADO) */}
+          <Route
+            path="/recepcao"
+            element={
+              <RotaProtegida perfisPermitidos={["ATENDENTE"]}>
+                <ReceptionLayout />
+              </RotaProtegida>
+            }
+          >
             <Route
               index
               element={<Navigate to="/recepcao/agenda" replace />}
@@ -94,8 +207,14 @@ export default function App() {
             element={<Navigate to="/recepcao/especialidades" replace />}
           />
 
-          {/* ÁREA MÉDICA */}
-          <Route element={<DoctorLayout />}>
+          {/* ÁREA MÉDICA (EXCLUSIVO PARA PERFIL PROFISSIONAL AUTENTICADO) */}
+          <Route
+            element={
+              <RotaProtegida perfisPermitidos={["PROFISSIONAL"]}>
+                <DoctorLayout />
+              </RotaProtegida>
+            }
+          >
             <Route path="/agenda" element={<Agenda />} />
             <Route path="/historico" element={<HistoricoAgenda />} />
             <Route path="/agenda/historico" element={<HistoricoAgenda />} />
@@ -114,8 +233,14 @@ export default function App() {
             element={<Navigate to="/recepcao/pacientes" replace />}
           />
 
-          {/* PORTAL DO PACIENTE */}
-          <Route element={<PatientLayout />}>
+          {/* PORTAL DO PACIENTE (EXCLUSIVO PARA PERFIL PACIENTE AUTENTICADO) */}
+          <Route
+            element={
+              <RotaProtegida perfisPermitidos={["PACIENTE"]}>
+                <PatientLayout />
+              </RotaProtegida>
+            }
+          >
             <Route path="/portal" element={<Portal />} />
             <Route path="/portal/receitas" element={<Receitas />} />
             <Route path="/perfil" element={<PatientProfile />} />

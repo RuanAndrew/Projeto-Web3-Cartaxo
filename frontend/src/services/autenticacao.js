@@ -9,6 +9,7 @@ import {
   salvarPerfil,
   salvarRefreshToken,
   salvarToken,
+  salvarUsuario,
 } from "../utils/auth.js";
 
 async function requestJson(caminho, { method = "GET", corpo, token } = {}) {
@@ -77,6 +78,7 @@ export async function entrar(email, senha) {
   salvarToken(sessao.access_token);
   salvarRefreshToken(sessao.refresh_token);
   salvarPerfil(sessao.usuario?.perfil ?? null);
+  salvarUsuario(sessao.usuario ?? null);
   return sessao;
 }
 
