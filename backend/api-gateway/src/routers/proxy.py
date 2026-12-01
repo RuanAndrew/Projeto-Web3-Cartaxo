@@ -32,7 +32,7 @@ def rotas() -> Dict[str, str]:
 
     }
 
-ROTAS_PUBLICAS = {("auth", "login"), ("auth", "refresh")}
+ROTAS_PUBLICAS = {("auth", "login"), ("auth", "refresh"), ("auth", "primeiro-acesso")}
 
 def validar_token(request: Request) -> None:
     """Barra no gateway quem não tem JWT válido. Os serviços revalidam por conta

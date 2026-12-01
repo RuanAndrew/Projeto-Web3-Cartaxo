@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     )
     redis_url: str = "redis://localhost:6379/0"
     rabbitmq_url: str = "amqp://clinica:clinica123@localhost:5672/"
+    pacientes_service_url: str = "http://pacientes-service:8000"
 
     jwt_secret_key: str = "changeme-super-secret"
     jwt_algorithm: str = "HS256"

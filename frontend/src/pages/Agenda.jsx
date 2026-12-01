@@ -486,6 +486,10 @@ export default function Agenda() {
   }, []);
 
   const usuarioSessao = useMemo(() => obterUsuario(), []);
+  const ehMedico = useMemo(() => {
+  const perfil = String(usuarioSessao?.perfil || "").toUpperCase();
+  return perfil === "PROFISSIONAL" || perfil === "MEDICO";
+}, [usuarioSessao]);
 
   // Identifica o próprio médico logado para que ele só agende consultas para si mesmo
   const meuProfissionalUuid = useMemo(() => {
@@ -1404,6 +1408,7 @@ export default function Agenda() {
     <div className="doctor-agenda-workspace">
       {/* COLUNA ESQUERDA: RESUMO DO EXPEDIENTE E BOTÃO EM DESTAQUE */}
       <aside className="doctor-agenda-sidebar">
+        {!ehMedico && (
         <section className="card doctor-cta-schedule-card">
           <div className="doctor-cta-schedule-top">
             <span className="doctor-cta-icon" aria-hidden="true">
@@ -1437,6 +1442,7 @@ export default function Agenda() {
             {showForm ? "✕ Fechar formulário" : "＋ Marcar nova consulta"}
           </Btn>
         </section>
+        )}
 
         <section className="card doctor-day-panel">
           <header className="doctor-day-panel-head">

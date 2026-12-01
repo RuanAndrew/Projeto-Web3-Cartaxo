@@ -5,8 +5,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   garantirSessaoValida,
   obterToken,
+  obterUsuario,
   removerToken,
 } from "../utils/auth.js";
+import DadosAcessoCard from "../components/DadosAcessoCard.jsx";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -58,6 +60,24 @@ async function executarRequisicao(path, options, bearerToken) {
   return response.data;
 }
 
+function extrairMensagemErro(error) {
+  const detail = error.response?.data?.detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        const campo = Array.isArray(item.loc)
+          ? item.loc.filter((p) => p !== "body").join(".")
+          : "";
+        return campo ? `${campo}: ${item.msg}` : item.msg;
+      })
+      .join(" | ");
+  }
+  if (typeof detail === "string" && detail.trim()) {
+    return detail;
+  }
+  return error.message || "Falha na comunicação com o servidor.";
+}
+
 async function api(path, options = {}) {
   let tokenAtual = obterToken() || (await garantirSessaoValida());
   try {
@@ -70,21 +90,13 @@ async function api(path, options = {}) {
         try {
           return await executarRequisicao(path, options, novoToken);
         } catch (retryError) {
-          const msg =
-            retryError.response?.data?.detail ||
-            retryError.message ||
-            "Falha na comunicação com o servidor.";
-          const err = new Error(msg);
+          const err = new Error(extrairMensagemErro(retryError));
           err.status = retryError.response?.status;
           throw err;
         }
       }
     }
-    const msg =
-      error.response?.data?.detail ||
-      error.message ||
-      "Falha na comunicação com o servidor.";
-    const err = new Error(msg);
+    const err = new Error(extrairMensagemErro(error));
     err.status = error.response?.status;
     throw err;
   }
@@ -804,35 +816,150 @@ export function Pacientes() {
   );
 }
 
+const SEXO_LABELS = {
+  MASCULINO: "Masculino",
+  FEMININO: "Feminino",
+  OUTRO: "Outro",
+  NAO_INFORMAR: "Não informado",
+};
+
+function formatarDataBr(isoDate) {
+  if (!isoDate) return "Não informado";
+  const partes = String(isoDate).split("-");
+  if (partes.length !== 3) return isoDate;
+  return `${partes[2]}/${partes[1]}/${partes[0]}`;
+}
+
 export function PatientProfile() {
   const navigate = useNavigate();
+  const usuarioConta = obterUsuario();
   const [profile, setProfile] = useState(null);
+  const [semVinculo, setSemVinculo] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  // Campos para edição de credenciais de acesso (integração futura com auth-service)
+  const [loginForm, setLoginForm] = useState({
+    emailAcesso: usuarioConta?.email || "",
+    senhaAtual: "",
+    novaSenha: "",
+    confirmarSenha: "",
+  });
+  const [loginFeedback, setLoginFeedback] = useState("");
+  const [loginErro, setLoginErro] = useState("");
+
   useEffect(() => {
     api("/me")
-      .then(setProfile)
-      .catch((e) => setError(e.message));
+      .then((res) => {
+        setProfile(res);
+        setSemVinculo(false);
+      })
+      .catch((e) => {
+        const msg = String(e.message || "");
+        if (msg.toLowerCase().includes("vinculado")) {
+          setSemVinculo(true);
+        } else {
+          setError(msg);
+        }
+      });
   }, []);
+
+  function atualizarEndereco(campo, valor) {
+    setProfile((prev) => ({
+      ...prev,
+      endereco: {
+        ...(prev?.endereco || {}),
+        [campo]: valor,
+      },
+    }));
+  }
+
+  function atualizarEmergencia(campo, valor) {
+    setProfile((prev) => ({
+      ...prev,
+      contato_emergencia: {
+        nome: "",
+        parentesco: "",
+        telefone: "",
+        ...(prev?.contato_emergencia || {}),
+        [campo]: valor,
+      },
+    }));
+  }
 
   async function save(e) {
     e.preventDefault();
     setError("");
     setMessage("");
+
+    const end = profile.endereco || {};
+    const temEndereco = Object.values(end).some((v) => String(v || "").trim() !== "");
+    const enderecoPayload = temEndereco
+      ? {
+          cep: end.cep?.trim() || null,
+          logradouro: end.logradouro?.trim() || null,
+          numero: end.numero?.trim() || null,
+          complemento: end.complemento?.trim() || null,
+          bairro: end.bairro?.trim() || null,
+          cidade: end.cidade?.trim() || null,
+          uf: end.uf?.trim()?.toUpperCase() || null,
+        }
+      : null;
+
+    const emerg = profile.contato_emergencia || {};
+    const temEmergencia =
+      String(emerg.nome || "").trim() ||
+      String(emerg.parentesco || "").trim() ||
+      String(emerg.telefone || "").trim();
+    const emergenciaPayload = temEmergencia
+      ? {
+          nome: emerg.nome?.trim() || "",
+          parentesco: emerg.parentesco?.trim() || "",
+          telefone: emerg.telefone?.trim() || "",
+        }
+      : null;
+
     try {
-      await api(`/${profile.id}`, {
+      const atualizado = await api(`/${profile.id}`, {
         method: "PUT",
         data: {
           telefone_principal: profile.telefone_principal,
           telefone_secundario: profile.telefone_secundario || null,
           email: profile.email || null,
+          endereco: enderecoPayload,
+          contato_emergencia: emergenciaPayload,
         },
       });
-      setMessage("Seus dados de contato foram atualizados com sucesso.");
+      setProfile(atualizado);
+      setMessage("Seus dados cadastrais foram atualizados com sucesso.");
     } catch (err) {
       setError(err.message);
     }
+  }
+
+  function handleSalvarAcesso(e) {
+    e.preventDefault();
+    setLoginErro("");
+    setLoginFeedback("");
+
+    if (loginForm.novaSenha && loginForm.novaSenha.length < 6) {
+      setLoginErro("A nova senha deve ter pelo menos 6 caracteres.");
+      return;
+    }
+    if (loginForm.novaSenha !== loginForm.confirmarSenha) {
+      setLoginErro("A confirmação da nova senha não confere.");
+      return;
+    }
+
+    setLoginFeedback(
+      "Solicitação validada! A atualização de credenciais será sincronizada assim que o serviço de autenticação habilitar a alteração de senha."
+    );
+    setLoginForm((prev) => ({
+      ...prev,
+      senhaAtual: "",
+      novaSenha: "",
+      confirmarSenha: "",
+    }));
   }
 
   return (
@@ -842,7 +969,8 @@ export function PatientProfile() {
           <span className="eyebrow">MEU CADASTRO</span>
           <h1 className="page-title">Meu perfil</h1>
           <p className="page-subtitle">
-            Mantenha seus telefones e e-mail de contato atualizados.
+            Consulte seus dados pessoais e mantenha contatos, endereço e
+            informações de acesso atualizados.
           </p>
         </div>
       </header>
@@ -864,71 +992,271 @@ export function PatientProfile() {
         />
       )}
 
-      {profile && (
+      {semVinculo && (
         <section className="card">
           <div className="patient-profile-head">
             <span className="patient-mini-avatar" aria-hidden="true">
-              {obterIniciais(profile.nome_completo)}
+              {obterIniciais(usuarioConta?.nome || usuarioConta?.email || "PA")}
             </span>
             <div>
-              <h2 className="card-title">{profile.nome_completo}</h2>
+              <h2 className="card-title">
+                {usuarioConta?.nome || "Conta de Paciente"}
+              </h2>
               <p className="card-description">
-                CPF: {cpfMask(profile.cpf)} · Nascimento:{" "}
-                {profile.data_nascimento}
+                E-mail de acesso: {usuarioConta?.email || "Não informado"} · Perfil:{" "}
+                {usuarioConta?.perfil || "PACIENTE"}
               </p>
             </div>
           </div>
-
-          <form className="patient-structured-form" onSubmit={save}>
-            <div className="patient-grid patient-grid-contact">
-              <label className="patient-field">
-                <span>Telefone principal</span>
-                <input
-                  required
-                  value={profile.telefone_principal}
-                  onChange={(e) =>
-                    setProfile({
-                      ...profile,
-                      telefone_principal: phoneMask(e.target.value),
-                    })
-                  }
-                />
-              </label>
-
-              <label className="patient-field">
-                <span>Telefone secundário</span>
-                <input
-                  value={profile.telefone_secundario || ""}
-                  onChange={(e) =>
-                    setProfile({
-                      ...profile,
-                      telefone_secundario: phoneMask(e.target.value),
-                    })
-                  }
-                />
-              </label>
-
-              <label className="patient-field">
-                <span>E-mail</span>
-                <input
-                  type="email"
-                  value={profile.email || ""}
-                  onChange={(e) =>
-                    setProfile({ ...profile, email: e.target.value })
-                  }
-                />
-              </label>
-            </div>
-
-            <div className="patient-form-footer">
-              <span />
-              <button type="submit" className="btn btn-primary">
-                Atualizar contatos
-              </button>
-            </div>
-          </form>
+          <p className="card-description" style={{ marginTop: "0.75rem" }}>
+            Sua conta de acesso já está ativa, mas ainda não há uma ficha clínica
+            vinculada a este login. Solicite à recepção da clínica o vínculo do
+            seu cadastro pelo seu CPF ou e-mail.
+          </p>
         </section>
       )}
+
+      {profile && (
+        <form className="page-stack" onSubmit={save}>
+          {/* BLOCO 1: DADOS PESSOAIS (SOMENTE LEITURA) */}
+          <section className="card">
+            <div className="patient-profile-head">
+              <span className="patient-mini-avatar" aria-hidden="true">
+                {obterIniciais(profile.nome_completo)}
+              </span>
+              <div>
+                <h2 className="card-title">Dados pessoais</h2>
+                <p className="card-description">
+                  Informações registradas pela recepção da clínica. Para corrigir
+                  nome ou documento, procure o atendimento.
+                </p>
+              </div>
+            </div>
+
+            <div className="patient-structured-form">
+              <div className="patient-grid patient-grid-contact">
+                <label className="patient-field">
+                  <span>Nome completo</span>
+                  <input disabled value={profile.nome_completo || ""} />
+                </label>
+
+                <label className="patient-field">
+                  <span>CPF</span>
+                  <input disabled value={cpfMask(profile.cpf || "")} />
+                </label>
+
+                <label className="patient-field">
+                  <span>Data de nascimento</span>
+                  <input
+                    disabled
+                    value={formatarDataBr(profile.data_nascimento)}
+                  />
+                </label>
+
+                <label className="patient-field">
+                  <span>Sexo</span>
+                  <input
+                    disabled
+                    value={SEXO_LABELS[profile.sexo] || profile.sexo || "Não informado"}
+                  />
+                </label>
+              </div>
+
+              {profile.observacoes_gerais && (
+                <div className="patient-grid" style={{ marginTop: "0.75rem" }}>
+                  <label className="patient-field">
+                    <span>Observações gerais do cadastro</span>
+                    <textarea
+                      disabled
+                      rows={2}
+                      value={profile.observacoes_gerais}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* BLOCO 2: CONTATOS, ENDEREÇO E CONTATO DE EMERGÊNCIA (EDITÁVEIS) */}
+          <section className="card">
+            <div className="patient-profile-head">
+              <div>
+                <h2 className="card-title">Contatos e endereço</h2>
+                <p className="card-description">
+                  Mantenha seus telefones, endereço residencial e contato de
+                  emergência sempre atualizados.
+                </p>
+              </div>
+            </div>
+
+            <div className="patient-structured-form">
+              <div className="patient-grid patient-grid-contact">
+                <label className="patient-field">
+                  <span>Telefone principal</span>
+                  <input
+                    required
+                    value={profile.telefone_principal || ""}
+                    onChange={(e) =>
+                      setProfile({
+                        ...profile,
+                        telefone_principal: phoneMask(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+
+                <label className="patient-field">
+                  <span>Telefone secundário</span>
+                  <input
+                    value={profile.telefone_secundario || ""}
+                    onChange={(e) =>
+                      setProfile({
+                        ...profile,
+                        telefone_secundario: phoneMask(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+
+                <label className="patient-field">
+                  <span>E-mail de contato</span>
+                  <input
+                    type="email"
+                    value={profile.email || ""}
+                    onChange={(e) =>
+                      setProfile({ ...profile, email: e.target.value })
+                    }
+                  />
+                </label>
+              </div>
+
+              <hr style={{ margin: "1.25rem 0", borderColor: "var(--border-subtle, #e2e8f0)" }} />
+
+              <div className="patient-grid patient-grid-contact">
+                <label className="patient-field">
+                  <span>CEP</span>
+                  <input
+                    placeholder="00000-000"
+                    value={profile.endereco?.cep || ""}
+                    onChange={(e) => atualizarEndereco("cep", e.target.value)}
+                  />
+                </label>
+
+                <label className="patient-field">
+                  <span>Logradouro</span>
+                  <input
+                    placeholder="Rua, Avenida..."
+                    value={profile.endereco?.logradouro || ""}
+                    onChange={(e) =>
+                      atualizarEndereco("logradouro", e.target.value)
+                    }
+                  />
+                </label>
+
+                <label className="patient-field">
+                  <span>Número</span>
+                  <input
+                    value={profile.endereco?.numero || ""}
+                    onChange={(e) =>
+                      atualizarEndereco("numero", e.target.value)
+                    }
+                  />
+                </label>
+
+                <label className="patient-field">
+                  <span>Complemento</span>
+                  <input
+                    placeholder="Apto, bloco..."
+                    value={profile.endereco?.complemento || ""}
+                    onChange={(e) =>
+                      atualizarEndereco("complemento", e.target.value)
+                    }
+                  />
+                </label>
+
+                <label className="patient-field">
+                  <span>Bairro</span>
+                  <input
+                    value={profile.endereco?.bairro || ""}
+                    onChange={(e) =>
+                      atualizarEndereco("bairro", e.target.value)
+                    }
+                  />
+                </label>
+
+                <label className="patient-field">
+                  <span>Cidade</span>
+                  <input
+                    value={profile.endereco?.cidade || ""}
+                    onChange={(e) =>
+                      atualizarEndereco("cidade", e.target.value)
+                    }
+                  />
+                </label>
+
+                <label className="patient-field">
+                  <span>UF</span>
+                  <input
+                    maxLength={2}
+                    placeholder="PE"
+                    value={profile.endereco?.uf || ""}
+                    onChange={(e) =>
+                      atualizarEndereco("uf", e.target.value.toUpperCase())
+                    }
+                  />
+                </label>
+              </div>
+
+              <hr style={{ margin: "1.25rem 0", borderColor: "var(--border-subtle, #e2e8f0)" }} />
+
+              <div className="patient-grid patient-grid-contact">
+                <label className="patient-field">
+                  <span>Contato de emergência (Nome)</span>
+                  <input
+                    placeholder="Nome do responsável ou familiar"
+                    value={profile.contato_emergencia?.nome || ""}
+                    onChange={(e) =>
+                      atualizarEmergencia("nome", e.target.value)
+                    }
+                  />
+                </label>
+
+                <label className="patient-field">
+                  <span>Parentesco</span>
+                  <input
+                    placeholder="Ex.: Mãe, Cônjuge, Irmão"
+                    value={profile.contato_emergencia?.parentesco || ""}
+                    onChange={(e) =>
+                      atualizarEmergencia("parentesco", e.target.value)
+                    }
+                  />
+                </label>
+
+                <label className="patient-field">
+                  <span>Telefone de emergência</span>
+                  <input
+                    placeholder="(00) 00000-0000"
+                    value={profile.contato_emergencia?.telefone || ""}
+                    onChange={(e) =>
+                      atualizarEmergencia("telefone", phoneMask(e.target.value))
+                    }
+                  />
+                </label>
+              </div>
+
+              <div className="patient-form-footer">
+                <span />
+                <button type="submit" className="btn btn-primary">
+                  Salvar dados cadastrais
+                </button>
+              </div>
+            </div>
+          </section>
+        </form>
+      )}
+
+      {/* BLOCO 3: DADOS DE ACESSO E SEGURANÇA */}
+      <DadosAcessoCard />
     </main>
   );
 }

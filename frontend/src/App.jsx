@@ -8,6 +8,7 @@ import {
 } from "react-router-dom";
 
 import { Pacientes, PatientProfile } from "./pages/Pacientes.jsx";
+import PerfilConta from "./pages/PerfilConta.jsx";
 import { ToastProvider } from "./components/ToastProvider.jsx";
 import { API_URL } from "./config/env.js";
 import {
@@ -185,6 +186,24 @@ export default function App() {
             />
           </Route>
 
+          {/* CENTRAL DE RECEPÇÃO (EXCLUSIVO PARA PERFIL ATENDENTE AUTENTICADO) */}
+          <Route
+            path="/recepcao"
+            element={
+              <RotaProtegida perfisPermitidos={["ATENDENTE"]}>
+                <ReceptionLayout />
+              </RotaProtegida>
+            }
+        >
+            <Route index element={<Navigate to="/recepcao/agenda" replace />} />
+            <Route path="agenda" element={<AgendaConfigAdmin />} />
+            <Route path="agenda/calendario" element={<AgendaCalendarioAdmin />} />
+            <Route path="pacientes" element={<Pacientes />} />
+            <Route path="profissionais" element={<ProfissionaisAdmin />} />
+            <Route path="especialidades" element={<EspecialidadesAdmin />} />
+            <Route path="perfil" element={<PerfilConta />} />
+          </Route>
+
           {/* REDIRECIONAMENTOS DE COMPATIBILIDADE */}
           <Route
             path="/admin/agenda"
@@ -226,6 +245,22 @@ export default function App() {
               path="/prontuario/:id"
               element={<Prontuario />}
             />
+          </Route>
+
+          {/* ÁREA MÉDICA (EXCLUSIVO PARA PERFIL PROFISSIONAL AUTENTICADO) */}
+          <Route
+            element={
+              <RotaProtegida perfisPermitidos={["PROFISSIONAL"]}>
+                <DoctorLayout />
+              </RotaProtegida>
+            }
+          >
+            <Route path="/agenda" element={<Agenda />} />
+            <Route path="/historico" element={<HistoricoAgenda />} />
+            <Route path="/agenda/historico" element={<HistoricoAgenda />} />
+            <Route path="/prontuarios" element={<Prontuarios />} />
+            <Route path="/prontuario/:id" element={<Prontuario />} />
+            <Route path="/medico/perfil" element={<PerfilConta />} />
           </Route>
 
           <Route

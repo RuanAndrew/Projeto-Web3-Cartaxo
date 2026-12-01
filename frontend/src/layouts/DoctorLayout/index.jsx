@@ -115,7 +115,9 @@ export default function DoctorLayout() {
         ? "Consultas"
         : location.pathname === "/pacientes"
           ? "Pacientes"
-          : "Agenda clínica";
+          : location.pathname === "/medico/perfil"
+            ? "Meu perfil"
+            : "Agenda clínica";
 
   const formattedDate = new Intl.DateTimeFormat("pt-BR", {
     weekday: "long",
@@ -193,14 +195,20 @@ export default function DoctorLayout() {
         <div className="sidebar-spacer" />
 
         <div className="sidebar-footer-card">
-          <div className="sidebar-profile">
+          <Link
+            to="/medico/perfil"
+            className="sidebar-profile"
+            onClick={() => setMenuOpen(false)}
+            title="Acessar Meu perfil"
+          >
             <div className="profile-avatar">{iniciais}</div>
 
             <div className="profile-copy">
               <strong>{nomeExibicao}</strong>
-              <small>Médico(a)</small>
+              <small>Médico(a) · Meu perfil</small>
             </div>
-          </div>
+          </Link>
+            
 
           <Link
             className="sidebar-logout"

@@ -83,6 +83,7 @@ const TITLES = {
   "/recepcao/pacientes": "Cadastro de Pacientes",
   "/recepcao/profissionais": "Equipe de Profissionais",
   "/recepcao/especialidades": "Catálogo de Especialidades",
+  "/recepcao/perfil": "Meu Perfil",
 };
 
 function obterIniciais(nome = "") {
@@ -163,14 +164,19 @@ export default function ReceptionLayout() {
         <div className="sidebar-spacer" />
 
         <div className="sidebar-footer-card">
-          <div className="sidebar-profile">
+          <Link
+            to="/recepcao/perfil"
+            className="sidebar-profile"
+            onClick={() => setMenuOpen(false)}
+            title="Acessar Meu perfil"
+          >
             <div className="profile-avatar">{iniciais}</div>
 
             <div className="profile-copy">
               <strong>{nomeExibicao}</strong>
-              <small>Atendente da clínica</small>
+              <small>Atendente · Meu perfil</small>
             </div>
-          </div>
+          </Link>
 
           <Link
             className="sidebar-logout"

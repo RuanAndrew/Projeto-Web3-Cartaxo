@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Btn from "../components/Btn.jsx";
 import { ApiError } from "../utils/api.js";
 import { rotaPorPerfil } from "../utils/auth.js";
-import { entrar, sair } from "../services/autenticacao.js";
+import { ativarPrimeiroAcesso, entrar, sair } from "../services/autenticacao.js";
 
 // As 4 opções de perfil de acesso da clínica: Médico, Atendente, Paciente e Admin.
 // Quem decide o perfil real e as permissões é o servidor (claim "perfil" do token).
@@ -136,6 +136,9 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(location.state?.aviso || "");
   const [carregando, setCarregando] = useState(false);
+  const [modoPrimeiroAcesso, setModoPrimeiroAcesso] = useState(false);
+  const [cpfPrimeiroAcesso, setCpfPrimeiroAcesso] = useState("");
+  const [confirmarSenha, setConfirmarSenha] = useState("");
 
   useEffect(() => {
     if (location.state?.requiredRole) {
@@ -153,6 +156,43 @@ export default function Login() {
     event.preventDefault();
     setError("");
 
+    // 1. Fluxo de Primeiro Acesso (Ativação de conta pelo CPF)
+    if (modoPrimeiroAcesso) {
+      const cpfDigitos = cpfPrimeiroAcesso.replace(/\D/g, "");
+      if (cpfDigitos.length !== 11) {
+        setError("Informe os 11 dígitos do seu CPF cadastrado na recepção.");
+        return;
+      }
+      if (!email.trim() || password.length < 6) {
+        setError("Informe seu e-mail e crie uma senha com pelo menos 6 caracteres.");
+        return;
+      }
+      if (password !== confirmarSenha) {
+        setError("A confirmação de senha não confere.");
+        return;
+      }
+
+      setCarregando(true);
+      try {
+        const sessao = await ativarPrimeiroAcesso({
+          cpf: cpfDigitos,
+          email,
+          senha: password,
+        });
+        navigate(rotaPorPerfil(sessao.usuario?.perfil || "PACIENTE"));
+      } catch (erro) {
+        setError(
+          erro instanceof ApiError
+            ? erro.message
+            : "Não foi possível ativar sua conta. Verifique seu CPF."
+        );
+      } finally {
+        setCarregando(false);
+      }
+      return;
+    }
+
+    // 2. Fluxo de Login normal
     if (!email.trim() || !password) {
       setError("Preencha o e-mail e a senha para continuar.");
       return;
@@ -280,6 +320,9 @@ export default function Login() {
                       }`}
                       onClick={() => {
                         setRole(option.id);
+                        if (option.id !== "patient") {
+                          setModoPrimeiroAcesso(false);
+                        }
                         setError("");
                       }}
                     >
@@ -305,6 +348,32 @@ export default function Login() {
                 <span className="role-context-badge">{activeRole.label}</span>
               </div>
             </fieldset>
+
+            {modoPrimeiroAcesso && (
+              <>
+                <label className="form-label" htmlFor="cpf-primeiro-acesso">
+                  CPF cadastrado na recepção
+                </label>
+                <input
+                  id="cpf-primeiro-acesso"
+                  className="form-input"
+                  inputMode="numeric"
+                  placeholder="000.000.000-00"
+                  value={cpfPrimeiroAcesso}
+                  onChange={(e) =>
+                    setCpfPrimeiroAcesso(
+                      e.target.value
+                        .replace(/\D/g, "")
+                        .slice(0, 11)
+                        .replace(/(\d{3})(\d)/, "$1.$2")
+                        .replace(/(\d{3})(\d)/, "$1.$2")
+                        .replace(/(\d{3})(\d{1,2})$/, "$1-$2")
+                    )
+                  }
+                  required
+                />
+              </>
+            )}
 
             <label className="form-label" htmlFor="email">
               E-mail
@@ -336,6 +405,24 @@ export default function Login() {
               required
             />
 
+            {modoPrimeiroAcesso && (
+              <>
+                <label className="form-label" htmlFor="confirmar-senha">
+                  Confirmar nova senha
+                </label>
+                <input
+                  id="confirmar-senha"
+                  className="form-input"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Repita a senha criada"
+                  value={confirmarSenha}
+                  onChange={(e) => setConfirmarSenha(e.target.value)}
+                  required
+                />
+              </>
+            )}
+
             {error && (
               <p className="form-error" role="alert">
                 {error}
@@ -344,10 +431,32 @@ export default function Login() {
 
             <Btn type="submit" className="login-submit" disabled={carregando}>
               <span>
-                {carregando ? "Entrando…" : `Entrar como ${activeRole.label}`}
+                {carregando
+                  ? modoPrimeiroAcesso
+                    ? "Ativando conta…"
+                    : "Entrando…"
+                  : modoPrimeiroAcesso
+                    ? "Ativar conta e entrar"
+                    : `Entrar como ${activeRole.label}`}
               </span>
               <span aria-hidden="true">→</span>
             </Btn>
+
+            {role === "patient" && (
+              <button
+                type="button"
+                className="demo-fill-btn"
+                style={{ marginTop: "0.75rem", width: "100%", textAlign: "center" }}
+                onClick={() => {
+                  setModoPrimeiroAcesso((v) => !v);
+                  setError("");
+                }}
+              >
+                {modoPrimeiroAcesso
+                  ? "← Já ativei minha conta, voltar ao login"
+                  : "Primeiro acesso? Ative sua conta com o CPF"}
+              </button>
+            )}
           </form>
 
           {/* Credenciais de desenvolvimento do perfil selecionado */}

@@ -82,6 +82,22 @@ export async function entrar(email, senha) {
   return sessao;
 }
 
+export async function ativarPrimeiroAcesso({ cpf, email, senha }) {
+  const sessao = await requestJson("/auth/primeiro-acesso", {
+    method: "POST",
+    corpo: {
+      cpf: cpf.replace(/\D/g, ""),
+      email: email.trim().toLowerCase(),
+      senha,
+    },
+  });
+  salvarToken(sessao.access_token);
+  salvarRefreshToken(sessao.refresh_token);
+  salvarPerfil(sessao.usuario?.perfil ?? null);
+  salvarUsuario(sessao.usuario ?? null);
+  return sessao;
+}
+
 export async function sair() {
   const token = obterToken();
   const refresh = obterRefreshToken();
@@ -129,4 +145,50 @@ export async function redefinirSenhaUsuario(usuarioId, senha) {
     method: "PATCH",
     corpo: { senha },
   });
+}
+
+export async function atualizarMeusDadosAcesso({
+  email,
+  senhaAtual,
+  novaSenha,
+}) {
+  const corpo = {
+    senha_atual: senhaAtual,
+  };
+  if (email && email.trim()) {
+    corpo.email = email.trim().toLowerCase();
+  }
+  if (novaSenha && novaSenha.trim()) {
+    corpo.nova_senha = novaSenha;
+  }
+
+  const sessao = await requestAutenticado("/auth/me", {
+    method: "PATCH",
+    corpo,
+  });
+
+  if (sessao?.access_token) salvarToken(sessao.access_token);
+  if (sessao?.refresh_token) salvarRefreshToken(sessao.refresh_token);
+  if (sessao?.usuario?.perfil) salvarPerfil(sessao.usuario.perfil);
+  if (sessao?.usuario) salvarUsuario(sessao.usuario);
+
+  return sessao;
+}
+
+export async function ativarPrimeiroAcesso({ cpf, email, senha }) {
+  const sessao = await requestJson("/auth/primeiro-acesso", {
+    method: "POST",
+    corpo: {
+      cpf: cpf.replace(/\D/g, ""),
+      email: email.trim().toLowerCase(),
+      senha,
+    },
+  });
+
+  if (sessao?.access_token) salvarToken(sessao.access_token);
+  if (sessao?.refresh_token) salvarRefreshToken(sessao.refresh_token);
+  if (sessao?.usuario?.perfil) salvarPerfil(sessao.usuario.perfil);
+  if (sessao?.usuario) salvarUsuario(sessao.usuario);
+
+  return sessao;
 }

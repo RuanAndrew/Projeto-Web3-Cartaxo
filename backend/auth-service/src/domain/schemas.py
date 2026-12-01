@@ -79,3 +79,13 @@ class ValidacaoOut(BaseModel):
     perfil: PerfilUsuario
     status: StatusUsuario
     permissao_especial: bool
+
+class AtualizarMeuPerfilIn(BaseModel):
+    email: EmailStr | None = None
+    senha_atual: str = Field(min_length=1, max_length=72)
+    nova_senha: str | None = Field(default=None, min_length=6, max_length=72)
+
+class PrimeiroAcessoIn(BaseModel):
+    cpf: str = Field(pattern="^[0-9]{11}$")
+    email: EmailStr
+    senha: str = Field(min_length=6, max_length=72)
