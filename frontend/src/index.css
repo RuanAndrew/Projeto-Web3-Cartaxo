@@ -7967,6 +7967,14 @@ p {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 20px;
+}
+
+.admin-password-label-row > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .admin-password-gen-btn {
@@ -7977,6 +7985,8 @@ p {
   font-weight: 750;
   cursor: pointer;
   padding: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .admin-password-gen-btn:hover {
