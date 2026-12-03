@@ -1,4 +1,4 @@
-import { API_URL } from "../config/env.js";
+﻿import { API_URL } from "../config/env.js";
 import { ApiError, mensagemPorStatus } from "../utils/api.js";
 import {
   garantirSessaoValida,
@@ -28,7 +28,7 @@ async function requestJson(caminho, { method = "GET", corpo, token } = {}) {
       body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
     });
   } catch {
-    throw new ApiError(0, "Não foi possível conectar ao servidor.");
+    throw new ApiError(0, "NÃ£o foi possÃ­vel conectar ao servidor.");
   }
 
   if (!resposta.ok) {
@@ -165,24 +165,6 @@ export async function atualizarMeusDadosAcesso({
   const sessao = await requestAutenticado("/auth/me", {
     method: "PATCH",
     corpo,
-  });
-
-  if (sessao?.access_token) salvarToken(sessao.access_token);
-  if (sessao?.refresh_token) salvarRefreshToken(sessao.refresh_token);
-  if (sessao?.usuario?.perfil) salvarPerfil(sessao.usuario.perfil);
-  if (sessao?.usuario) salvarUsuario(sessao.usuario);
-
-  return sessao;
-}
-
-export async function ativarPrimeiroAcesso({ cpf, email, senha }) {
-  const sessao = await requestJson("/auth/primeiro-acesso", {
-    method: "POST",
-    corpo: {
-      cpf: cpf.replace(/\D/g, ""),
-      email: email.trim().toLowerCase(),
-      senha,
-    },
   });
 
   if (sessao?.access_token) salvarToken(sessao.access_token);

@@ -7,7 +7,6 @@ import Btn from "../components/Btn.jsx";
 import {
   DIAS_SEMANA,
   diaSemanaDeData,
-  formatHora,
   hojeIso,
   listarDisponibilidades,
   listarEspecialidades,
@@ -30,6 +29,45 @@ const MESES_CURTOS = [
   "JUL", "AGO", "SET", "OUT", "NOV", "DEZ",
 ];
 
+const NOMES_MESES = [
+  "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+  "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+];
+
+const CABECALHO_SEMANA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+
+function construirGradeMes(ano, mesZeroBased) {
+  const primeiroDia = new Date(ano, mesZeroBased, 1);
+  const ultimoDia = new Date(ano, mesZeroBased + 1, 0);
+  const totalDias = ultimoDia.getDate();
+  const offsetInicio = (primeiroDia.getDay() + 6) % 7;
+  const celulas = [];
+
+  for (let i = 0; i < offsetInicio; i += 1) {
+    celulas.push(null);
+  }
+
+  for (let dia = 1; dia <= totalDias; dia += 1) {
+    const mStr = String(mesZeroBased + 1).padStart(2, "0");
+    const dStr = String(dia).padStart(2, "0");
+    const dataIso = `${ano}-${mStr}-${dStr}`;
+    celulas.push({
+      dia,
+      dataIso,
+      diaSemana: diaSemanaDeData(dataIso),
+    });
+  }
+
+  return celulas;
+}
+
+function extrairDataLocalIso(isoDateTime) {
+  if (!isoDateTime) return "";
+  const d = new Date(isoDateTime);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -49,6 +87,7 @@ const STATUS_CONFIG = {
   concluido: { label: "Concluída", bg: "#dcfce7", color: "#15803d" },
   cancelado: { label: "Cancelada", bg: "#fee2e2", color: "#b91c1c" },
   nao_compareceu: { label: "Não compareceu", bg: "#f3f4f6", color: "#4b5563" },
+  remarcado: { label: "Remarcada", bg: "#fef3c7", color: "#b45309" },
 };
 
 async function fetchComSessao(url, options = {}) {
@@ -99,6 +138,401 @@ function labelDiaSemana(valor) {
   return DIAS_SEMANA.find((d) => d.value === valor)?.label || valor;
 }
 
+function minutosParaHora(totalMinutos) {
+  const h = String(Math.floor(totalMinutos / 60)).padStart(2, "0");
+  const m = String(totalMinutos % 60).padStart(2, "0");
+  return `${h}:${m}`;
+}
+
+function horaParaMinutos(horaStr = "") {
+  const [h, m] = String(horaStr).slice(0, 5).split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+  return h * 60 + m;
+}
+
+function SeletorAgendaProfissional({
+  profissionalId,
+  dataSelecionada,
+  horarioSelecionado,
+  onSelecionarData,
+  onSelecionarHorario,
+  ignorarHorarioIso = null,
+}) {
+  const [disponibilidades, setDisponibilidades] = useState([]);
+  const [ocupados, setOcupados] = useState([]);
+  const [carregando, setCarregando] = useState(false);
+  const [anoMes, setAnoMes] = useState(() => {
+    const base = dataSelecionada || hojeIso();
+    const d = new Date(`${base}T12:00:00`);
+    return { ano: d.getFullYear(), mes: d.getMonth() };
+  });
+
+  useEffect(() => {
+    if (!profissionalId) {
+      setDisponibilidades([]);
+      setOcupados([]);
+      return;
+    }
+
+    const profUuid = normalizarUuid(profissionalId, "22222222-2222-4222-8222-");
+    let ativo = true;
+    setCarregando(true);
+
+    Promise.all([
+      listarDisponibilidades(profissionalId).catch(() => []),
+      fetchComSessao(`${API_URL}/agendamentos/profissionais/${profUuid}/ocupados`)
+        .then(async (r) => (r.ok ? r.json() : []))
+        .catch(() => []),
+    ])
+      .then(([disps, ocList]) => {
+        if (!ativo) return;
+        setDisponibilidades(Array.isArray(disps) ? disps : []);
+        setOcupados(Array.isArray(ocList) ? ocList : []);
+      })
+      .finally(() => {
+        if (ativo) setCarregando(false);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [profissionalId]);
+
+  const calcularSlots = useMemo(() => {
+    const hoje = hojeIso();
+    const ignoreTs = ignorarHorarioIso ? new Date(ignorarHorarioIso).getTime() : null;
+
+    return (dataIso) => {
+      if (!profissionalId || !dataIso || dataIso < hoje) return [];
+
+      const diaSem = diaSemanaDeData(dataIso);
+      const faixasDoDia = disponibilidades.filter((d) => {
+        if (d.data_atendimento) return d.data_atendimento === dataIso;
+        return d.dia_semana === diaSem;
+      });
+
+      const janelas =
+        faixasDoDia.length > 0
+          ? faixasDoDia.map((f) => ({
+              inicio: horaParaMinutos(f.horario_inicio || f.hora_inicio),
+              fim: horaParaMinutos(f.horario_fim || f.hora_fim),
+            }))
+          : disponibilidades.length === 0
+            ? [{ inicio: 8 * 60, fim: 18 * 60 }]
+            : [];
+
+      const intervalosOcupados = ocupados
+        .filter((oc) => {
+          if (ignoreTs && Math.abs(new Date(oc.data_hora).getTime() - ignoreTs) < 60000) {
+            return false;
+          }
+          return extrairDataLocalIso(oc.data_hora) === dataIso;
+        })
+        .map((oc) => {
+          const d = new Date(oc.data_hora);
+          const ini = d.getHours() * 60 + d.getMinutes();
+          return { inicio: ini, fim: ini + (Number(oc.duracao_minutos) || 30) };
+        });
+
+      const agora = new Date();
+      const ehHoje = dataIso === hoje;
+      const minAgora = agora.getHours() * 60 + agora.getMinutes();
+
+      const slotsMap = new Map();
+      for (const janela of janelas) {
+        for (let m = janela.inicio; m + 30 <= janela.fim; m += 30) {
+          const hora = minutosParaHora(m);
+          if (slotsMap.has(hora)) continue;
+          const passadoHoje = ehHoje && m <= minAgora;
+          const ocupado = intervalosOcupados.some(
+            (oc) => m < oc.fim && m + 30 > oc.inicio
+          );
+          slotsMap.set(hora, {
+            hora,
+            disponivel: !passadoHoje && !ocupado,
+            motivo: passadoHoje ? "Encerrado" : ocupado ? "Ocupado" : "Livre",
+          });
+        }
+      }
+
+      return Array.from(slotsMap.values()).sort((a, b) =>
+        a.hora.localeCompare(b.hora)
+      );
+    };
+  }, [profissionalId, disponibilidades, ocupados, ignorarHorarioIso]);
+
+  const celulasMes = useMemo(
+    () => construirGradeMes(anoMes.ano, anoMes.mes),
+    [anoMes]
+  );
+
+  const resumoDias = useMemo(() => {
+    const mapa = {};
+    if (!profissionalId) return mapa;
+    for (const cel of celulasMes) {
+      if (!cel) continue;
+      const slots = calcularSlots(cel.dataIso);
+      const livres = slots.filter((s) => s.disponivel).length;
+      mapa[cel.dataIso] = {
+        livres,
+        atende: slots.length > 0,
+      };
+    }
+    return mapa;
+  }, [celulasMes, profissionalId, calcularSlots]);
+
+  const gradeDia = useMemo(
+    () => calcularSlots(dataSelecionada),
+    [calcularSlots, dataSelecionada]
+  );
+
+  return (
+    <div
+      style={{
+        marginTop: "12px",
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+        gap: "14px",
+        alignItems: "start",
+      }}
+    >
+      <div
+        style={{
+          padding: "12px",
+          borderRadius: "12px",
+          background: "#ffffff",
+          border: "1px solid #e2e8f0",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "8px",
+          }}
+        >
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() =>
+              setAnoMes((prev) => {
+                const d = new Date(prev.ano, prev.mes - 1, 1);
+                return { ano: d.getFullYear(), mes: d.getMonth() };
+              })
+            }
+          >
+            ‹
+          </button>
+          <strong style={{ fontSize: "0.92rem", color: "#0f172a" }}>
+            {NOMES_MESES[anoMes.mes]} {anoMes.ano}
+          </strong>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() =>
+              setAnoMes((prev) => {
+                const d = new Date(prev.ano, prev.mes + 1, 1);
+                return { ano: d.getFullYear(), mes: d.getMonth() };
+              })
+            }
+          >
+            ›
+          </button>
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            gap: "10px",
+            fontSize: "0.72rem",
+            color: "#475569",
+            marginBottom: "8px",
+            flexWrap: "wrap",
+          }}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+            <span style={{ width: 9, height: 9, borderRadius: 3, background: "#dcfce7", border: "1px solid #16a34a" }} />
+            Disponível
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+            <span style={{ width: 9, height: 9, borderRadius: 3, background: "#fee2e2", border: "1px solid #dc2626" }} />
+            Lotado
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+            <span style={{ width: 9, height: 9, borderRadius: 3, background: "#f1f5f9", border: "1px solid #cbd5e1" }} />
+            Sem atendimento
+          </span>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(7, 1fr)",
+            gap: "4px",
+            textAlign: "center",
+            fontSize: "0.72rem",
+            fontWeight: 600,
+            color: "#64748b",
+            marginBottom: "4px",
+          }}
+        >
+          {CABECALHO_SEMANA.map((dia) => (
+            <div key={dia}>{dia}</div>
+          ))}
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(7, 1fr)",
+            gap: "4px",
+          }}
+        >
+          {celulasMes.map((cel, idx) => {
+            if (!cel) return <div key={`empty-${idx}`} />;
+            const hoje = hojeIso();
+            const passado = cel.dataIso < hoje;
+            const info = resumoDias[cel.dataIso] || { livres: 0, atende: false };
+            const temVaga = !passado && info.livres > 0;
+            const lotado = !passado && info.atende && info.livres === 0;
+            const selecionada = dataSelecionada === cel.dataIso;
+
+            let bg = "#f8fafc";
+            let border = "1px solid #e2e8f0";
+            let color = "#94a3b8";
+
+            if (temVaga) {
+              bg = selecionada ? "#0284c7" : "#f0fdf4";
+              border = selecionada ? "2px solid #0369a1" : "1px solid #86efac";
+              color = selecionada ? "#ffffff" : "#166534";
+            } else if (lotado) {
+              bg = selecionada ? "#b91c1c" : "#fef2f2";
+              border = "1px solid #fecaca";
+              color = selecionada ? "#ffffff" : "#b91c1c";
+            }
+
+            return (
+              <button
+                key={cel.dataIso}
+                type="button"
+                disabled={passado || !info.atende}
+                onClick={() => onSelecionarData(cel.dataIso)}
+                style={{
+                  padding: "5px 2px",
+                  borderRadius: "7px",
+                  background: bg,
+                  border,
+                  color,
+                  cursor: temVaga || lotado ? "pointer" : "not-allowed",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  minHeight: "42px",
+                  justifyContent: "center",
+                }}
+              >
+                <strong style={{ fontSize: "0.82rem" }}>{cel.dia}</strong>
+                <small style={{ fontSize: "0.62rem", lineHeight: 1.1 }}>
+                  {passado
+                    ? ""
+                    : temVaga
+                      ? `${info.livres} livre${info.livres > 1 ? "s" : ""}`
+                      : lotado
+                        ? "Lotado"
+                        : "—"}
+                </small>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div
+        style={{
+          padding: "12px",
+          borderRadius: "12px",
+          background: "#f8fafc",
+          border: "1px solid #e2e8f0",
+          minHeight: "100%",
+        }}
+      >
+        {!dataSelecionada ? (
+          <div style={{ padding: "20px 8px", textAlign: "center", color: "#64748b" }}>
+            <strong>Selecione uma data no calendário</strong>
+            <p style={{ fontSize: "0.82rem", marginTop: "4px" }}>
+              Clique em um dia em verde para escolher o horário.
+            </p>
+          </div>
+        ) : (
+          <>
+            <strong style={{ display: "block", fontSize: "0.88rem", color: "#0f172a", marginBottom: "8px" }}>
+              Horários em {formatarDataCompleta(`${dataSelecionada}T12:00:00`)} (
+              {labelDiaSemana(diaSemanaDeData(dataSelecionada))})
+            </strong>
+
+            {carregando ? (
+              <p style={{ fontSize: "0.85rem", color: "#475569" }}>Consultando horários...</p>
+            ) : gradeDia.length === 0 ? (
+              <p style={{ fontSize: "0.85rem", color: "#b45309" }}>
+                Nenhum horário disponível nesta data.
+              </p>
+            ) : (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(88px, 1fr))",
+                  gap: "6px",
+                }}
+              >
+                {gradeDia.map((slot) => {
+                  const selecionado = horarioSelecionado === slot.hora;
+                  return (
+                    <button
+                      key={slot.hora}
+                      type="button"
+                      disabled={!slot.disponivel}
+                      onClick={() => onSelecionarHorario(slot.hora)}
+                      style={{
+                        padding: "7px 4px",
+                        borderRadius: "7px",
+                        border: selecionado
+                          ? "2px solid #0284c7"
+                          : slot.disponivel
+                            ? "1px solid #86efac"
+                            : "1px solid #fecaca",
+                        background: !slot.disponivel
+                          ? "#fef2f2"
+                          : selecionado
+                            ? "#e0f2fe"
+                            : "#ffffff",
+                        color: !slot.disponivel
+                          ? "#b91c1c"
+                          : selecionado
+                            ? "#0369a1"
+                            : "#166534",
+                        cursor: slot.disponivel ? "pointer" : "not-allowed",
+                        textAlign: "center",
+                        fontWeight: selecionado ? 700 : 600,
+                        textDecoration: !slot.disponivel ? "line-through" : "none",
+                      }}
+                    >
+                      <div style={{ fontSize: "0.85rem" }}>{slot.hora}</div>
+                      <small style={{ fontSize: "0.68rem" }}>
+                        {selecionado ? "✓ Escolhido" : slot.motivo}
+                      </small>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function Portal() {
   const [agendamentos, setAgendamentos] = useState([]);
   const [carregandoAgenda, setCarregandoAgenda] = useState(true);
@@ -128,16 +562,94 @@ export default function Portal() {
   const [remarcandoId, setRemarcandoId] = useState(null);
   const [remarcarForm, setRemarcarForm] = useState({ data: "", horario: "" });
 
+  const [horariosOcupadosProf, setHorariosOcupadosProf] = useState([]);
+  const [carregandoOcupados, setCarregandoOcupados] = useState(false);
+  const [anoMesCalendario, setAnoMesCalendario] = useState(() => {
+    const d = new Date(`${hojeIso()}T12:00:00`);
+    return { ano: d.getFullYear(), mes: d.getMonth() };
+  });
+
+  useEffect(() => {
+    const profId = novoAgendamento.profissional_id;
+    if (!profId) {
+      setHorariosOcupadosProf([]);
+      return;
+    }
+
+    const profUuid = normalizarUuid(profId, "22222222-2222-4222-8222-");
+    let ativo = true;
+    setCarregandoOcupados(true);
+    fetchComSessao(
+      `${API_URL}/agendamentos/profissionais/${profUuid}/ocupados`
+    )
+      .then(async (resp) => {
+        if (!ativo) return;
+        if (resp.ok) {
+          const dados = await resp.json();
+          setHorariosOcupadosProf(Array.isArray(dados) ? dados : []);
+        } else {
+          setHorariosOcupadosProf([]);
+        }
+      })
+      .catch(() => {
+        if (ativo) setHorariosOcupadosProf([]);
+      })
+      .finally(() => {
+        if (ativo) setCarregandoOcupados(false);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [novoAgendamento.profissional_id]);
+
   const { showToast } = useToast();
   const navigate = useNavigate();
 
+  const [nomePacienteApi, setNomePacienteApi] = useState("");
+
+  useEffect(() => {
+    let ativo = true;
+    const pacienteRaw = obterPacienteId();
+
+    async function carregarNomePaciente() {
+      const urls = [`${API_URL}/api/v1/pacientes/me`];
+      if (pacienteRaw) {
+        urls.push(`${API_URL}/api/v1/pacientes/${pacienteRaw}`);
+      }
+
+      for (const url of urls) {
+        try {
+          const resp = await fetchComSessao(url);
+          if (!ativo || !resp.ok) continue;
+          const dados = await resp.json();
+          const nomeCompleto = String(
+            dados?.nome_completo || dados?.nome || ""
+          ).trim();
+          if (nomeCompleto) {
+            setNomePacienteApi(nomeCompleto.split(" ")[0]);
+            return;
+          }
+        } catch {
+          // tenta próximo endpoint
+        }
+      }
+    }
+
+    carregarNomePaciente();
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
   const nomeUsuario = useMemo(() => {
+    if (nomePacienteApi) return nomePacienteApi;
     const token = obterToken();
     const payload = token ? lerPayload(token) : null;
     if (payload?.nome) return String(payload.nome).split(" ")[0];
     if (payload?.email) return String(payload.email).split("@")[0];
     return "Paciente";
-  }, []);
+  }, [nomePacienteApi]);
 
   const mapaProfissionais = useMemo(() => {
     const mapa = new Map();
@@ -187,7 +699,15 @@ export default function Portal() {
         listarProfissionais({ ativo: true }).catch(() => []),
       ]);
       setEspecialidades(Array.isArray(esps) ? esps : []);
-      setProfissionais(Array.isArray(profs) ? profs : []);
+      const listaProfs = Array.isArray(profs) ? profs : [];
+      setProfissionais(listaProfs);
+      if (listaProfs.length > 0) {
+        setNovoAgendamento((prev) =>
+          prev.profissional_id
+            ? prev
+            : { ...prev, profissional_id: String(listaProfs[0].id) }
+        );
+      }
     } catch {
       /* ignora falha se serviço estiver indisponível */
     }
@@ -261,11 +781,92 @@ export default function Portal() {
     };
   }, [proximaConsulta]);
 
-  const turnosDoDiaSelecionado = useMemo(() => {
-    if (!novoAgendamento.data || disponibilidadesProf.length === 0) return [];
-    const dia = diaSemanaDeData(novoAgendamento.data);
-    return disponibilidadesProf.filter((d) => d.dia_semana === dia);
-  }, [novoAgendamento.data, disponibilidadesProf]);
+  const calcularSlotsParaData = useMemo(() => {
+    const hoje = hojeIso();
+    return (dataIso) => {
+      if (!novoAgendamento.profissional_id || !dataIso || dataIso < hoje) {
+        return [];
+      }
+
+      const diaSem = diaSemanaDeData(dataIso);
+      const faixasDoDia = disponibilidadesProf.filter((d) => {
+        if (d.data_atendimento) return d.data_atendimento === dataIso;
+        return d.dia_semana === diaSem;
+      });
+
+      const janelas =
+        faixasDoDia.length > 0
+          ? faixasDoDia.map((f) => ({
+              inicio: horaParaMinutos(f.horario_inicio || f.hora_inicio),
+              fim: horaParaMinutos(f.horario_fim || f.hora_fim),
+            }))
+          : disponibilidadesProf.length === 0
+            ? [{ inicio: 8 * 60, fim: 18 * 60 }]
+            : [];
+
+      const intervalosOcupados = horariosOcupadosProf
+        .filter((oc) => extrairDataLocalIso(oc.data_hora) === dataIso)
+        .map((oc) => {
+          const d = new Date(oc.data_hora);
+          const ini = d.getHours() * 60 + d.getMinutes();
+          return { inicio: ini, fim: ini + (Number(oc.duracao_minutos) || 30) };
+        });
+
+      const agora = new Date();
+      const ehHoje = dataIso === hoje;
+      const minAgora = agora.getHours() * 60 + agora.getMinutes();
+
+      const slotsMap = new Map();
+      for (const janela of janelas) {
+        for (let m = janela.inicio; m + 30 <= janela.fim; m += 30) {
+          const hora = minutosParaHora(m);
+          if (slotsMap.has(hora)) continue;
+          const passadoHoje = ehHoje && m <= minAgora;
+          const ocupado = intervalosOcupados.some(
+            (oc) => m < oc.fim && m + 30 > oc.inicio
+          );
+          slotsMap.set(hora, {
+            hora,
+            fim: minutosParaHora(m + 30),
+            disponivel: !passadoHoje && !ocupado,
+            motivo: passadoHoje ? "Encerrado" : ocupado ? "Ocupado" : "Livre",
+          });
+        }
+      }
+
+      return Array.from(slotsMap.values()).sort((a, b) =>
+        a.hora.localeCompare(b.hora)
+      );
+    };
+  }, [novoAgendamento.profissional_id, disponibilidadesProf, horariosOcupadosProf]);
+
+  const celulasMesPaciente = useMemo(
+    () => construirGradeMes(anoMesCalendario.ano, anoMesCalendario.mes),
+    [anoMesCalendario]
+  );
+
+  const resumoDiasMes = useMemo(() => {
+    const mapa = {};
+    if (!novoAgendamento.profissional_id) return mapa;
+    for (const cel of celulasMesPaciente) {
+      if (!cel) continue;
+      const slots = calcularSlotsParaData(cel.dataIso);
+      const livres = slots.filter((s) => s.disponivel).length;
+      const ocupados = slots.filter((s) => s.motivo === "Ocupado").length;
+      mapa[cel.dataIso] = {
+        total: slots.length,
+        livres,
+        ocupados,
+        atende: slots.length > 0,
+      };
+    }
+    return mapa;
+  }, [celulasMesPaciente, novoAgendamento.profissional_id, calcularSlotsParaData]);
+
+  const gradeHorariosDisponiveis = useMemo(
+    () => calcularSlotsParaData(novoAgendamento.data),
+    [calcularSlotsParaData, novoAgendamento.data]
+  );
 
   function nomeDoProfissional(profId) {
     const prof = mapaProfissionais.get(String(profId));
@@ -392,9 +993,12 @@ export default function Portal() {
         throw new Error(msg);
       }
 
-      setAgendamentos((prev) =>
-        prev.map((item) => (item.id === consulta.id ? data : item))
-      );
+      setAgendamentos((prev) => [
+        ...prev.map((item) =>
+          item.id === consulta.id ? { ...item, status: "remarcado" } : item
+        ),
+        data,
+      ]);
       setRemarcandoId(null);
       setRemarcarForm({ data: "", horario: "" });
       showToast("Consulta remarcada com sucesso!");
@@ -481,14 +1085,24 @@ export default function Portal() {
           </p>
         </div>
 
-        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-          <Btn
-            variant={mostrarAgendar ? "secondary" : "primary"}
-            onClick={() => setMostrarAgendar((prev) => !prev)}
-          >
-            {mostrarAgendar ? "Fechar formulário" : "+ Agendar consulta"}
-          </Btn>
-        </div>
+        {!mostrarAgendar && (
+          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+            <Btn
+              variant="primary"
+              onClick={() => {
+                setNovoAgendamento((prev) => ({
+                  ...prev,
+                  profissional_id:
+                    prev.profissional_id ||
+                    (profissionais[0] ? String(profissionais[0].id) : ""),
+                }));
+                setMostrarAgendar(true);
+              }}
+            >
+              + Agendar consulta
+            </Btn>
+          </div>
+        )}
       </section>
 
       {mostrarAgendar && (
@@ -573,75 +1187,288 @@ export default function Portal() {
                 </select>
               </label>
 
-              <label className="patient-field">
-                <span>Data</span>
-                <input
-                  type="date"
-                  min={hojeIso()}
-                  value={novoAgendamento.data}
-                  onChange={(e) =>
-                    setNovoAgendamento((prev) => ({
-                      ...prev,
-                      data: e.target.value,
-                    }))
-                  }
-                  required
-                />
-              </label>
+                          </div>
 
-              <label className="patient-field">
-                <span>Horário</span>
-                <input
-                  type="time"
-                  value={novoAgendamento.horario}
-                  onChange={(e) =>
-                    setNovoAgendamento((prev) => ({
-                      ...prev,
-                      horario: e.target.value,
-                    }))
-                  }
-                  required
-                />
-              </label>
-            </div>
-
-            {novoAgendamento.profissional_id && (
+            {true && (
               <div
                 style={{
-                  marginTop: "12px",
-                  padding: "10px 14px",
-                  borderRadius: "8px",
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
-                  fontSize: "0.9rem",
+                  marginTop: "16px",
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+                  gap: "16px",
+                  alignItems: "start",
                 }}
               >
-                {carregandoDisp ? (
-                  <span>Verificando horários de atendimento do profissional...</span>
-                ) : disponibilidadesProf.length > 0 ? (
-                  <div>
-                    <strong>Turnos configurados pelo profissional:</strong>{" "}
-                    {disponibilidadesProf
-                      .map(
-                        (d) =>
-                          `${labelDiaSemana(d.dia_semana)} (${formatHora(
-                            d.hora_inicio
-                          )}–${formatHora(d.hora_fim)})`
-                      )
-                      .join(" · ")}
-                    {novoAgendamento.data &&
-                      turnosDoDiaSelecionado.length === 0 && (
-                        <p style={{ color: "#b45309", marginTop: "4px" }}>
-                          Atenção: o profissional não possui turno configurado
-                          para {labelDiaSemana(diaSemanaDeData(novoAgendamento.data))}.
-                        </p>
-                      )}
+                {/* CALENDÁRIO MENSAL DE DISPONIBILIDADE */}
+                <div
+                  style={{
+                    padding: "14px",
+                    borderRadius: "12px",
+                    background: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() =>
+                        setAnoMesCalendario((prev) => {
+                          const d = new Date(prev.ano, prev.mes - 1, 1);
+                          return { ano: d.getFullYear(), mes: d.getMonth() };
+                        })
+                      }
+                    >
+                      ‹
+                    </button>
+                    <strong style={{ fontSize: "0.95rem", color: "#0f172a" }}>
+                      {NOMES_MESES[anoMesCalendario.mes]} {anoMesCalendario.ano}
+                    </strong>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() =>
+                        setAnoMesCalendario((prev) => {
+                          const d = new Date(prev.ano, prev.mes + 1, 1);
+                          return { ano: d.getFullYear(), mes: d.getMonth() };
+                        })
+                      }
+                    >
+                      ›
+                    </button>
                   </div>
-                ) : (
-                  <span>
-                    Nenhum turno restrito cadastrado para este profissional.
-                  </span>
-                )}
+
+                  {/* Legenda */}
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "12px",
+                      fontSize: "0.75rem",
+                      color: "#475569",
+                      marginBottom: "10px",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                      <span style={{ width: 10, height: 10, borderRadius: 3, background: "#dcfce7", border: "1px solid #16a34a" }} />
+                      Disponível
+                    </span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                      <span style={{ width: 10, height: 10, borderRadius: 3, background: "#fee2e2", border: "1px solid #dc2626" }} />
+                      Lotado
+                    </span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                      <span style={{ width: 10, height: 10, borderRadius: 3, background: "#f1f5f9", border: "1px solid #cbd5e1" }} />
+                      Sem atendimento
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(7, 1fr)",
+                      gap: "4px",
+                      textAlign: "center",
+                      fontSize: "0.75rem",
+                      fontWeight: 600,
+                      color: "#64748b",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    {CABECALHO_SEMANA.map((dia) => (
+                      <div key={dia}>{dia}</div>
+                    ))}
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(7, 1fr)",
+                      gap: "5px",
+                    }}
+                  >
+                    {celulasMesPaciente.map((cel, idx) => {
+                      if (!cel) return <div key={`empty-${idx}`} />;
+                      const hoje = hojeIso();
+                      const passado = cel.dataIso < hoje;
+                      const info = resumoDiasMes[cel.dataIso] || {
+                        total: 0,
+                        livres: 0,
+                        ocupados: 0,
+                        atende: false,
+                      };
+                      const temVaga = !passado && info.livres > 0;
+                      const lotado = !passado && info.atende && info.livres === 0;
+                      const selecionada = novoAgendamento.data === cel.dataIso;
+
+                      let bg = "#f8fafc";
+                      let border = "1px solid #e2e8f0";
+                      let color = "#94a3b8";
+
+                      if (temVaga) {
+                        bg = selecionada ? "#0284c7" : "#f0fdf4";
+                        border = selecionada ? "2px solid #0369a1" : "1px solid #86efac";
+                        color = selecionada ? "#ffffff" : "#166534";
+                      } else if (lotado) {
+                        bg = selecionada ? "#b91c1c" : "#fef2f2";
+                        border = "1px solid #fecaca";
+                        color = selecionada ? "#ffffff" : "#b91c1c";
+                      }
+
+                      return (
+                        <button
+                          key={cel.dataIso}
+                          type="button"
+                          disabled={passado || !info.atende}
+                          onClick={() =>
+                            setNovoAgendamento((prev) => ({
+                              ...prev,
+                              data: cel.dataIso,
+                              horario: "",
+                            }))
+                          }
+                          style={{
+                            padding: "6px 2px",
+                            borderRadius: "8px",
+                            background: bg,
+                            border,
+                            color,
+                            cursor: temVaga || lotado ? "pointer" : "not-allowed",
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "center",
+                            minHeight: "46px",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <strong style={{ fontSize: "0.85rem" }}>{cel.dia}</strong>
+                          <small style={{ fontSize: "0.65rem", lineHeight: 1.1 }}>
+                            {passado
+                              ? ""
+                              : temVaga
+                                ? `${info.livres} livre${info.livres > 1 ? "s" : ""}`
+                                : lotado
+                                  ? "Lotado"
+                                  : "—"}
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* HORÁRIOS DO DIA SELECIONADO */}
+                <div
+                  style={{
+                    padding: "14px",
+                    borderRadius: "12px",
+                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    minHeight: "100%",
+                  }}
+                >
+                  {!novoAgendamento.data ? (
+                    <div style={{ padding: "24px 8px", textAlign: "center", color: "#64748b" }}>
+                      <strong>Selecione uma data no calendário</strong>
+                      <p style={{ fontSize: "0.85rem", marginTop: "6px" }}>
+                        Os dias em verde mostram quantos horários livres o profissional possui.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          marginBottom: "10px",
+                          flexWrap: "wrap",
+                          gap: "6px",
+                        }}
+                      >
+                        <strong style={{ fontSize: "0.92rem", color: "#0f172a" }}>
+                          Horários em{" "}
+                          {formatarDataCompleta(`${novoAgendamento.data}T12:00:00`)} (
+                          {labelDiaSemana(diaSemanaDeData(novoAgendamento.data))})
+                        </strong>
+                      </div>
+
+                      {carregandoDisp || carregandoOcupados ? (
+                        <p style={{ fontSize: "0.9rem", color: "#475569" }}>
+                          Consultando horários...
+                        </p>
+                      ) : gradeHorariosDisponiveis.length === 0 ? (
+                        <p style={{ fontSize: "0.9rem", color: "#b45309" }}>
+                          Nenhum horário disponível nesta data.
+                        </p>
+                      ) : (
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns:
+                              "repeat(auto-fill, minmax(96px, 1fr))",
+                            gap: "8px",
+                          }}
+                        >
+                          {gradeHorariosDisponiveis.map((slot) => {
+                            const selecionado =
+                              novoAgendamento.horario === slot.hora;
+                            return (
+                              <button
+                                key={slot.hora}
+                                type="button"
+                                disabled={!slot.disponivel}
+                                onClick={() =>
+                                  setNovoAgendamento((prev) => ({
+                                    ...prev,
+                                    horario: slot.hora,
+                                  }))
+                                }
+                                style={{
+                                  padding: "8px 6px",
+                                  borderRadius: "8px",
+                                  border: selecionado
+                                    ? "2px solid #0284c7"
+                                    : slot.disponivel
+                                      ? "1px solid #86efac"
+                                      : "1px solid #fecaca",
+                                  background: !slot.disponivel
+                                    ? "#fef2f2"
+                                    : selecionado
+                                      ? "#e0f2fe"
+                                      : "#ffffff",
+                                  color: !slot.disponivel
+                                    ? "#b91c1c"
+                                    : selecionado
+                                      ? "#0369a1"
+                                      : "#166534",
+                                  cursor: slot.disponivel ? "pointer" : "not-allowed",
+                                  textAlign: "center",
+                                  fontWeight: selecionado ? 700 : 600,
+                                  textDecoration: !slot.disponivel
+                                    ? "line-through"
+                                    : "none",
+                                }}
+                              >
+                                <div>{slot.hora}</div>
+                                <small style={{ fontSize: "0.7rem" }}>
+                                  {selecionado ? "✓ Escolhido" : slot.motivo}
+                                </small>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             )}
 
@@ -773,15 +1600,7 @@ export default function Portal() {
                   ? "Você não possui consultas futuras agendadas."
                   : "Ainda não há consultas concluídas ou canceladas no seu histórico."}
               </p>
-              {abaConsultas === "proximas" && (
-                <Btn
-                  size="sm"
-                  onClick={() => setMostrarAgendar(true)}
-                  style={{ marginTop: "8px" }}
-                >
-                  + Agendar minha consulta
-                </Btn>
-              )}
+              
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -879,43 +1698,33 @@ export default function Portal() {
                         style={{
                           display: "flex",
                           flexDirection: "column",
-                          gap: "8px",
+                          gap: "10px",
                           marginTop: "12px",
-                          paddingTop: "10px",
+                          paddingTop: "12px",
                           borderTop: "1px dashed #cbd5e1",
                         }}
                       >
-                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                          <input
-                            type="date"
-                            min={hojeIso()}
-                            value={remarcarForm.data}
-                            onChange={(e) =>
-                              setRemarcarForm((prev) => ({
-                                ...prev,
-                                data: e.target.value,
-                              }))
-                            }
-                          />
-                          <input
-                            type="time"
-                            value={remarcarForm.horario}
-                            onChange={(e) =>
-                              setRemarcarForm((prev) => ({
-                                ...prev,
-                                horario: e.target.value,
-                              }))
-                            }
-                          />
-                        </div>
-                        <div style={{ display: "flex", gap: "8px" }}>
-                          <Btn
-                            size="sm"
-                            disabled={busyId === consulta.id}
-                            onClick={() => handleConfirmarRemarcacao(consulta)}
-                          >
-                            Salvar nova data
-                          </Btn>
+                        <strong style={{ fontSize: "0.9rem", color: "#0f172a" }}>
+                          Escolha a nova data e horário com {nomeDoProfissional(consulta.profissional_id)}:
+                        </strong>
+
+                        <SeletorAgendaProfissional
+                          profissionalId={consulta.profissional_id}
+                          dataSelecionada={remarcarForm.data}
+                          horarioSelecionado={remarcarForm.horario}
+                          ignorarHorarioIso={consulta.data_hora}
+                          onSelecionarData={(novaData) =>
+                            setRemarcarForm({ data: novaData, horario: "" })
+                          }
+                          onSelecionarHorario={(novoHorario) =>
+                            setRemarcarForm((prev) => ({
+                              ...prev,
+                              horario: novoHorario,
+                            }))
+                          }
+                        />
+
+                        <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
                           <Btn
                             type="button"
                             variant="secondary"
@@ -923,6 +1732,19 @@ export default function Portal() {
                             onClick={() => setRemarcandoId(null)}
                           >
                             Voltar
+                          </Btn>
+                          <Btn
+                            size="sm"
+                            disabled={
+                              busyId === consulta.id ||
+                              !remarcarForm.data ||
+                              !remarcarForm.horario
+                            }
+                            onClick={() => handleConfirmarRemarcacao(consulta)}
+                          >
+                            {busyId === consulta.id
+                              ? "Remarcando..."
+                              : "Confirmar nova data"}
                           </Btn>
                         </div>
                       </div>
@@ -1068,31 +1890,6 @@ export default function Portal() {
                 })}
               </div>
             )}
-          </Card>
-
-          <Card title="Acesso rápido">
-            <div className="patient-shortcuts">
-              <button
-                type="button"
-                onClick={() => {
-                  carregarConsultas();
-                  carregarPrescricoes();
-                }}
-              >
-                <span>↻</span>
-                <strong>Atualizar dados</strong>
-                <span aria-hidden="true">→</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate("/portal/receitas")}
-              >
-                <span>＋</span>
-                <strong>Minhas receitas</strong>
-                <span aria-hidden="true">→</span>
-              </button>
-            </div>
           </Card>
         </div>
       </div>
