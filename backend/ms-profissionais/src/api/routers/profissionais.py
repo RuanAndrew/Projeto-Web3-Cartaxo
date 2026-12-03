@@ -27,6 +27,8 @@ def criar_profissional(dados: ProfissionalCreate, db: Session = Depends(get_db))
     profissional = Profissional(
         nome=dados.nome,
         documento_registro=dados.documento_registro,
+        telefone=dados.telefone,
+        email_contato=dados.email_contato,
         ativo=dados.ativo,
         especialidades=buscar_especialidades(db, dados.especialidade_ids),
     )

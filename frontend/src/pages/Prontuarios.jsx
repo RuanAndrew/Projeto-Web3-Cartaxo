@@ -9,7 +9,9 @@ import {
 } from "../services/profissionaisApi.js";
 import {
   garantirSessaoValida,
+  lerPayload,
   obterToken,
+  obterUsuario,
   removerToken,
 } from "../utils/auth.js";
 
@@ -302,6 +304,15 @@ function SpecialtySearchCombobox({
 
 export default function Prontuarios() {
   const navigate = useNavigate();
+  const usuarioSessao = useMemo(() => obterUsuario(), []);
+  const usuarioPayload = useMemo(() => {
+    const token = obterToken();
+    return token ? lerPayload(token) : null;
+  }, []);
+  const ehMedicoLogado = useMemo(() => {
+    const perfil = String(usuarioSessao?.perfil || "").toUpperCase();
+    return perfil === "PROFISSIONAL" || perfil === "MEDICO";
+  }, [usuarioSessao]);
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -472,21 +483,77 @@ export default function Prontuarios() {
     return mapa;
   }, [appointments, profissionais]);
 
+  const meuProfissionalCadastro = useMemo(() => {
+    if (!ehMedicoLogado) return null;
+    const emailLogado = String(usuarioSessao?.email || "").trim().toLowerCase();
+    const subLogado = String(usuarioPayload?.sub || "").trim().toLowerCase();
+    const nomeBruto =
+      usuarioSessao?.nome === "Profissional de Teste"
+        ? "Ana"
+        : usuarioSessao?.nome || "";
+    const nomeLogado = normalizarTexto(nomeBruto);
+
+    return (
+      profissionais.find(
+        (p) =>
+          (subLogado && String(p?.id || "").toLowerCase() === subLogado) ||
+          (emailLogado &&
+            String(p?.email || "").trim().toLowerCase() === emailLogado) ||
+          (nomeLogado && normalizarTexto(p?.nome) === nomeLogado)
+      ) || null
+    );
+  }, [ehMedicoLogado, profissionais, usuarioSessao, usuarioPayload]);
+
+  const meusPacientesIds = useMemo(() => {
+    if (!ehMedicoLogado) return null;
+    const ids = new Set();
+    const meuSub = String(usuarioPayload?.sub || "").trim().toLowerCase();
+    const meuId = String(meuProfissionalCadastro?.id || "").trim().toLowerCase();
+
+    for (const apt of appointments) {
+      const profId = String(apt?.profissional_id || "").trim().toLowerCase();
+      if (profId && (profId === meuSub || (meuId && profId === meuId))) {
+        if (apt?.paciente_id) ids.add(String(apt.paciente_id).toLowerCase());
+      }
+    }
+    return ids;
+  }, [ehMedicoLogado, appointments, usuarioPayload, meuProfissionalCadastro]);
+
   // Unifica pacientes reais do backend com os registros clínicos vinculados
   const allPatients = useMemo(() => {
     const resultado = [];
     const nomesVistos = new Set();
+    const meuNomeNorm = normalizarTexto(
+      meuProfissionalCadastro?.nome ||
+        (usuarioSessao?.nome === "Profissional de Teste"
+          ? "Ana"
+          : usuarioSessao?.nome || "")
+    );
 
     rawPatients.forEach((pac, index) => {
       const idStr = String(pac.id);
       const nome = String(pac.nome_completo || pac.nome || "").trim();
       if (!nome) return;
-      nomesVistos.add(normalizarTexto(nome));
 
       const agInfo = ultimoAgendamentoPorPaciente[idStr.toLowerCase()];
       const fallbackMatch = FALLBACK_PATIENTS.find(
         (fp) => normalizarTexto(fp.name) === normalizarTexto(nome)
       );
+
+      const doctorName =
+        agInfo?.doctorName ||
+        fallbackMatch?.doctorName ||
+        profissionais[0]?.nome ||
+        "Ana";
+
+      if (ehMedicoLogado) {
+        const vinculadoPorAgenda = meusPacientesIds?.has(idStr.toLowerCase());
+        const vinculadoPorNome =
+          meuNomeNorm && normalizarTexto(doctorName).includes(meuNomeNorm);
+        if (!vinculadoPorAgenda && !vinculadoPorNome) return;
+      }
+
+      nomesVistos.add(normalizarTexto(nome));
 
       resultado.push({
         id: idStr,
@@ -505,15 +572,16 @@ export default function Prontuarios() {
           agInfo?.lastVisit ||
           fallbackMatch?.lastVisit ||
           formatDateShort(pac.updated_at || pac.created_at),
-        doctorName:
-          agInfo?.doctorName ||
-          fallbackMatch?.doctorName ||
-          profissionais[0]?.nome ||
-          "Ana",
+        doctorName,
       });
     });
 
     for (const fp of FALLBACK_PATIENTS) {
+      if (ehMedicoLogado) {
+        const meuPacienteFallback =
+          meuNomeNorm && normalizarTexto(fp.doctorName).includes(meuNomeNorm);
+        if (!meuPacienteFallback) continue;
+      }
       if (!nomesVistos.has(normalizarTexto(fp.name))) {
         resultado.push(fp);
       }
@@ -530,6 +598,10 @@ export default function Prontuarios() {
     ultimoAgendamentoPorPaciente,
     especialidadesCatalogo,
     profissionais,
+    ehMedicoLogado,
+    meuProfissionalCadastro,
+    usuarioSessao,
+    meusPacientesIds,
   ]);
 
   // Lista completa de especialidades (catálogo + encontradas nos pacientes)

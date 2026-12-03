@@ -140,6 +140,7 @@ export const criarProfissional = (dados) =>
   request("/profissionais", { method: "POST", body: dados });
 export const atualizarProfissional = (id, dados) =>
   request(`/profissionais/${id}`, { method: "PUT", body: dados });
+export const atualizarContatoProfissional = (id, dados) => request(`/profissionais/${id}`, { method: "PATCH", body: dados });
 export const alterarStatusProfissional = (id, ativo) =>
   request(`/profissionais/${id}`, { method: "PATCH", body: { ativo } });
 export const removerProfissional = (id) =>

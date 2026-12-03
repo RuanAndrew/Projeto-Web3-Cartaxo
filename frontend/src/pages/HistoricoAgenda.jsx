@@ -182,6 +182,7 @@ function getAppointmentStatus(status) {
       label: "Em espera",
       key: "waiting",
     },
+    remarcado: { label: "Remarcada", key: "rescheduled" },
   };
 
   return (
@@ -197,6 +198,7 @@ const FILTROS_HISTORICO = [
   { id: "completed", label: "Concluídos" },
   { id: "cancelled", label: "Cancelados" },
   { id: "noshow", label: "Não compareceu" },
+  { id: "rescheduled", label: "Remarcadas" },
 ];
 
 const FILTROS_FUTURO = [
@@ -434,30 +436,24 @@ export default function HistoricoAgenda() {
   }, [appointments, pacientesMap, profissionaisMap]);
 
   const pastAppointments = useMemo(
-    () => enrichedAppointments.filter((apt) => apt.dataPassada),
+    () => enrichedAppointments.filter((apt) => apt.dataPassada || apt.status === "remarcado"),
     [enrichedAppointments]
   );
 
   const futureAppointments = useMemo(
-    () => enrichedAppointments.filter((apt) => apt.dataFutura),
+    () => enrichedAppointments.filter((apt) => apt.dataFutura && apt.status !== "remarcado"),
     [enrichedAppointments]
   );
 
   const pastStats = useMemo(() => {
-    let completed = 0;
-    let cancelled = 0;
-    let noshow = 0;
+    let completed = 0, cancelled = 0, noshow = 0, rescheduled = 0;
     for (const apt of pastAppointments) {
       if (apt.statusInfo.key === "completed") completed += 1;
       else if (apt.statusInfo.key === "noshow") noshow += 1;
+      else if (apt.statusInfo.key === "rescheduled") rescheduled += 1;
       else cancelled += 1;
     }
-    return {
-      total: pastAppointments.length,
-      completed,
-      cancelled,
-      noshow,
-    };
+    return { total: pastAppointments.length, completed, cancelled, noshow, rescheduled };
   }, [pastAppointments]);
 
   const futureStats = useMemo(() => {
@@ -707,6 +703,9 @@ export default function HistoricoAgenda() {
               </span>
               <span className="calendar-summary-chip calendar-summary-chip-noshow">
                 ⊘ Não compareceu: {pastStats.noshow}
+              </span>
+              <span className="calendar-summary-chip" style={{ background: "#fef3c7", color: "#b45309" }}>
+                ↻ Remarcadas: {pastStats.rescheduled}
               </span>
             </div>
           ) : (

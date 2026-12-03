@@ -75,6 +75,8 @@ class DisponibilidadeRead(ORMModel):
 class ProfissionalCreate(BaseModel):
     nome: Nome
     documento_registro: DocumentoRegistro
+    telefone: str | None = Field(default=None, max_length=30)
+    email_contato: str | None = Field(default=None, max_length=150)
     ativo: bool = True
     especialidade_ids: list[int] = Field(default_factory=list)
 
@@ -84,6 +86,8 @@ class ProfissionalUpdate(BaseModel):
 
     nome: Nome
     documento_registro: DocumentoRegistro
+    telefone: str | None = Field(default=None, max_length=30)
+    email_contato: str | None = Field(default=None, max_length=150)
     ativo: bool
 
 
@@ -92,6 +96,8 @@ class ProfissionalPatch(BaseModel):
 
     nome: Nome | None = None
     documento_registro: DocumentoRegistro | None = None
+    telefone: str | None = Field(default=None, max_length=30)
+    email_contato: str | None = Field(default=None, max_length=150)
     ativo: bool | None = None
 
 
@@ -99,6 +105,8 @@ class ProfissionalRead(ORMModel):
     id: int
     nome: str
     documento_registro: str
+    telefone: str | None = None
+    email_contato: str | None = None
     ativo: bool
     especialidades: list[EspecialidadeRead]
 
