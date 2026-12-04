@@ -128,6 +128,21 @@ function RotaProtegida({ perfisPermitidos, children }) {
   return children;
 }
 
+function ChatOrientaSaudeProtegido() {
+  const location = useLocation();
+  if (location.pathname === "/") return null;
+
+  const token = obterToken();
+  const payload = token ? lerPayload(token) : null;
+  const perfilAtual = payload?.perfil ? String(payload.perfil).toUpperCase() : null;
+
+  if (!token || !["PACIENTE", "ATENDENTE"].includes(perfilAtual)) {
+    return null;
+  }
+
+  return <ChatOrientaSaude />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -287,7 +302,7 @@ export default function App() {
             element={<Navigate to="/" replace />}
           />
         </Routes>
-        <ChatOrientaSaude />
+        <ChatOrientaSaudeProtegido />
       </ToastProvider>
     </BrowserRouter>
   );

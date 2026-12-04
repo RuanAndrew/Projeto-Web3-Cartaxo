@@ -110,7 +110,7 @@ export default function ChatOrientaSaude() {
         ...prev,
         {
           autor: "agente",
-          texto: dados.resposta || "Ação concluída.",
+          texto: dados.resposta || dados.detail || "Não consegui formular uma resposta agora. Pode reformular sua dúvida?",
           trajetoria: dados.trajetoria,
         },
       ]);
