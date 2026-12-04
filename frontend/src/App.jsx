@@ -10,6 +10,7 @@ import {
 import { Pacientes, PatientProfile } from "./pages/Pacientes.jsx";
 import PerfilConta from "./pages/PerfilConta.jsx";
 import { ToastProvider } from "./components/ToastProvider.jsx";
+import ChatOrientaSaude from "./components/ChatOrientaSaude.jsx";
 import { API_URL } from "./config/env.js";
 import {
   lerPayload,
@@ -286,6 +287,7 @@ export default function App() {
             element={<Navigate to="/" replace />}
           />
         </Routes>
+        <ChatOrientaSaude />
       </ToastProvider>
     </BrowserRouter>
   );
