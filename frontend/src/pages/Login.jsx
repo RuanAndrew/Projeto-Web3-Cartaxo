@@ -4,7 +4,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Btn from "../components/Btn.jsx";
 import { ApiError } from "../utils/api.js";
 import { rotaPorPerfil } from "../utils/auth.js";
-import { ativarPrimeiroAcesso, entrar } from "../services/autenticacao.js";
+import {
+  ativarPrimeiroAcesso,
+  autocadastrarPaciente,
+  entrar,
+} from "../services/autenticacao.js";
 
 const DEMO_ACCOUNTS = [
   {
@@ -33,17 +37,40 @@ const DEMO_ACCOUNTS = [
   },
 ];
 
+function formatarCpf(valor = "") {
+  return valor
+    .replace(/\D/g, "")
+    .slice(0, 11)
+    .replace(/(\d{3})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+}
+
+function formatarTelefone(valor = "") {
+  const n = valor.replace(/\D/g, "").slice(0, 11);
+  return n.length > 10
+    ? n.replace(/(\d{2})(\d{5})(\d{4})/, "($1) $2-$3")
+    : n.replace(/(\d{2})(\d{4})(\d{0,4})/, "($1) $2-$3");
+}
+
 export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
 
+  // "login" | "autocadastro" | "primeiro-acesso"
+  const [modo, setModo] = useState("login");
+
+  const [nomeCompleto, setNomeCompleto] = useState("");
+  const [cpf, setCpf] = useState("");
+  const [dataNascimento, setDataNascimento] = useState("");
+  const [telefone, setTelefone] = useState("");
+  const [sexo, setSexo] = useState("NAO_INFORMAR");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmarSenha, setConfirmarSenha] = useState("");
+
   const [error, setError] = useState(location.state?.aviso || "");
   const [carregando, setCarregando] = useState(false);
-  const [modoPrimeiroAcesso, setModoPrimeiroAcesso] = useState(false);
-  const [cpfPrimeiroAcesso, setCpfPrimeiroAcesso] = useState("");
-  const [confirmarSenha, setConfirmarSenha] = useState("");
 
   useEffect(() => {
     if (location.state?.aviso) {
@@ -51,13 +78,72 @@ export default function Login() {
     }
   }, [location.state]);
 
+  function trocarModo(novoModo) {
+    setModo(novoModo);
+    setError("");
+    setPassword("");
+    setConfirmarSenha("");
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
 
-    // 1. Fluxo de Primeiro Acesso (Ativação de conta de paciente pelo CPF)
-    if (modoPrimeiroAcesso) {
-      const cpfDigitos = cpfPrimeiroAcesso.replace(/\D/g, "");
+    // 1. Autocadastro completo de novo paciente (sem pré-cadastro na recepção)
+    if (modo === "autocadastro") {
+      const cpfDigitos = cpf.replace(/\D/g, "");
+      if (nomeCompleto.trim().length < 2) {
+        setError("Informe seu nome completo.");
+        return;
+      }
+      if (cpfDigitos.length !== 11) {
+        setError("Informe os 11 dígitos do seu CPF.");
+        return;
+      }
+      if (!dataNascimento) {
+        setError("Informe sua data de nascimento.");
+        return;
+      }
+      if (telefone.replace(/\D/g, "").length < 10) {
+        setError("Informe um telefone válido com DDD.");
+        return;
+      }
+      if (!email.trim() || password.length < 6) {
+        setError("Informe seu e-mail e crie uma senha com pelo menos 6 caracteres.");
+        return;
+      }
+      if (password !== confirmarSenha) {
+        setError("A confirmação de senha não confere.");
+        return;
+      }
+
+      setCarregando(true);
+      try {
+        const sessao = await autocadastrarPaciente({
+          nome_completo: nomeCompleto,
+          cpf: cpfDigitos,
+          data_nascimento: dataNascimento,
+          telefone_principal: telefone,
+          sexo,
+          email,
+          senha: password,
+        });
+        navigate(rotaPorPerfil(sessao.usuario?.perfil || "PACIENTE"));
+      } catch (erro) {
+        setError(
+          erro instanceof ApiError
+            ? erro.message
+            : "Não foi possível concluir seu cadastro. Verifique os dados."
+        );
+      } finally {
+        setCarregando(false);
+      }
+      return;
+    }
+
+    // 2. Ativação de Primeiro Acesso (paciente já cadastrado pela recepção)
+    if (modo === "primeiro-acesso") {
+      const cpfDigitos = cpf.replace(/\D/g, "");
       if (cpfDigitos.length !== 11) {
         setError("Informe os 11 dígitos do seu CPF cadastrado na recepção.");
         return;
@@ -91,7 +177,7 @@ export default function Login() {
       return;
     }
 
-    // 2. Fluxo de Login Unificado — o servidor identifica o perfil automaticamente
+    // 3. Login unificado — o sistema detecta o perfil automaticamente
     if (!email.trim() || !password) {
       setError("Preencha o e-mail e a senha para continuar.");
       return;
@@ -112,6 +198,20 @@ export default function Login() {
       setCarregando(false);
     }
   }
+
+  const titulo =
+    modo === "autocadastro"
+      ? "Criar conta de paciente"
+      : modo === "primeiro-acesso"
+        ? "Ativar primeiro acesso"
+        : "Acesse sua conta";
+
+  const subtitulo =
+    modo === "autocadastro"
+      ? "Cadastre-se gratuitamente para agendar consultas e acompanhar seus atendimentos."
+      : modo === "primeiro-acesso"
+        ? "Já possui cadastro feito pela recepção? Informe seu CPF e defina seu e-mail e senha."
+        : "Informe seu e-mail e senha. O sistema identifica automaticamente o seu perfil de acesso.";
 
   return (
     <main className="login-page">
@@ -166,43 +266,88 @@ export default function Login() {
             <strong>Clínica</strong>
           </div>
 
-          <span className="eyebrow">SEJA BEM-VINDO</span>
+          <span className="eyebrow">
+            {modo === "login" ? "SEJA BEM-VINDO" : "PORTAL DO PACIENTE"}
+          </span>
 
-          <h2 className="login-heading">
-            {modoPrimeiroAcesso ? "Ativar primeiro acesso" : "Acesse sua conta"}
-          </h2>
+          <h2 className="login-heading">{titulo}</h2>
 
-          <p className="login-subtitle">
-            {modoPrimeiroAcesso
-              ? "Informe o CPF cadastrado na recepção e defina seu e-mail e senha de acesso."
-              : "Informe seu e-mail e senha. O sistema identifica automaticamente o seu perfil de acesso."}
-          </p>
+          <p className="login-subtitle">{subtitulo}</p>
 
           <form className="login-form" onSubmit={handleSubmit}>
-            {modoPrimeiroAcesso && (
+            {modo === "autocadastro" && (
               <>
-                <label className="form-label" htmlFor="cpf-primeiro-acesso">
-                  CPF cadastrado na recepção
+                <label className="form-label" htmlFor="nome-completo">
+                  Nome completo
                 </label>
                 <input
-                  id="cpf-primeiro-acesso"
+                  id="nome-completo"
                   className="form-input"
-                  inputMode="numeric"
-                  placeholder="000.000.000-00"
-                  value={cpfPrimeiroAcesso}
-                  onChange={(e) =>
-                    setCpfPrimeiroAcesso(
-                      e.target.value
-                        .replace(/\D/g, "")
-                        .slice(0, 11)
-                        .replace(/(\d{3})(\d)/, "$1.$2")
-                        .replace(/(\d{3})(\d)/, "$1.$2")
-                        .replace(/(\d{3})(\d{1,2})$/, "$1-$2")
-                    )
-                  }
+                  minLength={2}
+                  placeholder="Seu nome completo"
+                  value={nomeCompleto}
+                  onChange={(e) => setNomeCompleto(e.target.value)}
                   required
                 />
               </>
+            )}
+
+            {(modo === "autocadastro" || modo === "primeiro-acesso") && (
+              <>
+                <label className="form-label" htmlFor="cpf-paciente">
+                  CPF
+                </label>
+                <input
+                  id="cpf-paciente"
+                  className="form-input"
+                  inputMode="numeric"
+                  placeholder="000.000.000-00"
+                  value={cpf}
+                  onChange={(e) => setCpf(formatarCpf(e.target.value))}
+                  required
+                />
+              </>
+            )}
+
+            {modo === "autocadastro" && (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "0.75rem",
+                }}
+              >
+                <div>
+                  <label className="form-label" htmlFor="data-nascimento">
+                    Data de nascimento
+                  </label>
+                  <input
+                    id="data-nascimento"
+                    className="form-input"
+                    type="date"
+                    value={dataNascimento}
+                    onChange={(e) => setDataNascimento(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="form-label" htmlFor="telefone-paciente">
+                    Telefone / WhatsApp
+                  </label>
+                  <input
+                    id="telefone-paciente"
+                    className="form-input"
+                    inputMode="tel"
+                    placeholder="(00) 00000-0000"
+                    value={telefone}
+                    onChange={(e) =>
+                      setTelefone(formatarTelefone(e.target.value))
+                    }
+                    required
+                  />
+                </div>
+              </div>
             )}
 
             <label className="form-label" htmlFor="email">
@@ -221,24 +366,26 @@ export default function Login() {
             />
 
             <label className="form-label" htmlFor="password">
-              Senha
+              {modo === "login" ? "Senha" : "Criar senha (mínimo 6 caracteres)"}
             </label>
 
             <input
               id="password"
               className="form-input"
               type="password"
-              autoComplete="current-password"
+              autoComplete={
+                modo === "login" ? "current-password" : "new-password"
+              }
               placeholder="Digite sua senha"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               required
             />
 
-            {modoPrimeiroAcesso && (
+            {(modo === "autocadastro" || modo === "primeiro-acesso") && (
               <>
                 <label className="form-label" htmlFor="confirmar-senha">
-                  Confirmar nova senha
+                  Confirmar senha
                 </label>
                 <input
                   id="confirmar-senha"
@@ -262,33 +409,65 @@ export default function Login() {
             <Btn type="submit" className="login-submit" disabled={carregando}>
               <span>
                 {carregando
-                  ? modoPrimeiroAcesso
-                    ? "Ativando conta…"
-                    : "Entrando…"
-                  : modoPrimeiroAcesso
-                    ? "Ativar conta e entrar"
-                    : "Entrar"}
+                  ? modo === "autocadastro"
+                    ? "Criando conta…"
+                    : modo === "primeiro-acesso"
+                      ? "Ativando conta…"
+                      : "Entrando…"
+                  : modo === "autocadastro"
+                    ? "Criar minha conta e entrar"
+                    : modo === "primeiro-acesso"
+                      ? "Ativar conta e entrar"
+                      : "Entrar"}
               </span>
               <span aria-hidden="true">→</span>
             </Btn>
 
-            <button
-              type="button"
-              className="demo-fill-btn"
-              style={{ marginTop: "0.75rem", width: "100%", textAlign: "center" }}
-              onClick={() => {
-                setModoPrimeiroAcesso((v) => !v);
-                setError("");
-              }}
-            >
-              {modoPrimeiroAcesso
-                ? "← Voltar para o login"
-                : "Primeiro acesso como paciente? Ativar conta com CPF"}
-            </button>
+            {/* Ações secundárias do Portal do Paciente */}
+            {modo === "login" ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.45rem",
+                  marginTop: "0.85rem",
+                }}
+              >
+                <button
+                  type="button"
+                  className="demo-fill-btn"
+                  style={{ width: "100%", textAlign: "center" }}
+                  onClick={() => trocarModo("autocadastro")}
+                >
+                  Não tem cadastro? Criar conta como paciente
+                </button>
+                <button
+                  type="button"
+                  className="demo-fill-btn"
+                  style={{ width: "100%", textAlign: "center" }}
+                  onClick={() => trocarModo("primeiro-acesso")}
+                >
+                  Já foi cadastrado na recepção? Ativar primeiro acesso com CPF
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="demo-fill-btn"
+                style={{
+                  marginTop: "0.85rem",
+                  width: "100%",
+                  textAlign: "center",
+                }}
+                onClick={() => trocarModo("login")}
+              >
+                ← Voltar para o login
+              </button>
+            )}
           </form>
 
           {/* Credenciais rápidas de demonstração em desenvolvimento */}
-          {import.meta.env.DEV && !modoPrimeiroAcesso && (
+          {import.meta.env.DEV && modo === "login" && (
             <div className="demo-notice">
               <span aria-hidden="true">ⓘ</span>
               <div className="demo-notice-body">

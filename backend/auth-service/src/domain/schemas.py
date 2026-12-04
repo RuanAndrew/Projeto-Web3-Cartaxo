@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -87,5 +87,14 @@ class AtualizarMeuPerfilIn(BaseModel):
 
 class PrimeiroAcessoIn(BaseModel):
     cpf: str = Field(pattern="^[0-9]{11}$")
+    email: EmailStr
+    senha: str = Field(min_length=6, max_length=72)
+
+class AutocadastroPacienteIn(BaseModel):
+    nome_completo: str = Field(min_length=2, max_length=200)
+    cpf: str = Field(pattern="^[0-9]{11}$")
+    data_nascimento: date
+    telefone_principal: str = Field(min_length=8, max_length=30)
+    sexo: str = Field(default="NAO_INFORMAR", max_length=30)
     email: EmailStr
     senha: str = Field(min_length=6, max_length=72)

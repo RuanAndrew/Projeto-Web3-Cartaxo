@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -20,6 +20,7 @@ from src.core.security import (
 from src.domain.models import PerfilUsuario, StatusUsuario, Usuario
 from src.domain.schemas import (
     AtualizarMeuPerfilIn,
+    AutocadastroPacienteIn,
     CadastroIn,
     LoginIn,
     LogoutIn,
@@ -74,7 +75,7 @@ async def cadastrar_usuario(
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="E-mail ou CPF já cadastrado.",
+            detail="E-mail ou CPF jÃ¡ cadastrado.",
         )
     await db.refresh(usuario)
     return UsuarioOut.model_validate(usuario)
@@ -120,12 +121,12 @@ async def atualizar_status_usuario(
     if usuario is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuário não encontrado.",
+            detail="UsuÃ¡rio nÃ£o encontrado.",
         )
     if usuario.id == admin.id and dados.status == StatusUsuario.INATIVO:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Você não pode inativar a sua própria conta de administrador.",
+            detail="VocÃª nÃ£o pode inativar a sua prÃ³pria conta de administrador.",
         )
 
     usuario.status = dados.status
@@ -152,7 +153,7 @@ async def redefinir_senha_usuario(
     if usuario is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuário não encontrado.",
+            detail="UsuÃ¡rio nÃ£o encontrado.",
         )
     usuario.senha_hash = hash_senha(dados.senha)
     await db.commit()
@@ -173,14 +174,14 @@ async def login(
     if usuario is None or not verificar_senha(dados.senha, usuario.senha_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Credenciais inválidas.",
+            detail="Credenciais invÃ¡lidas.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
     if usuario.status != StatusUsuario.ATIVO:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Conta inativa. Procure a administração da clínica.",
+            detail="Conta inativa. Procure a administraÃ§Ã£o da clÃ­nica.",
         )
 
     access, jti, vida_segundos = criar_token_acesso(usuario)
@@ -210,7 +211,7 @@ async def primeiro_acesso_paciente(
     dados: PrimeiroAcessoIn,
     db: AsyncSession = Depends(get_db),
 ) -> SessaoOut:
-    # 1. Verifica se já existe conta no auth-service com esse CPF ou e-mail
+    # 1. Verifica se jÃ¡ existe conta no auth-service com esse CPF ou e-mail
     existente = (
         await db.execute(
             select(Usuario).where(
@@ -225,10 +226,10 @@ async def primeiro_acesso_paciente(
     if existente is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Já existe uma conta ativa com este CPF ou e-mail. Use o login normal.",
+            detail="JÃ¡ existe uma conta ativa com este CPF ou e-mail. Use o login normal.",
         )
 
-    # 2. Consulta o pré-cadastro do paciente pelo CPF no pacientes-service
+    # 2. Consulta o prÃ©-cadastro do paciente pelo CPF no pacientes-service
     headers_servico = {"Authorization": f"Bearer {_gerar_token_servico()}"}
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
@@ -240,13 +241,13 @@ async def primeiro_acesso_paciente(
     except httpx.RequestError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Serviço de pacientes indisponível no momento. Tente novamente em instantes.",
+            detail="ServiÃ§o de pacientes indisponÃ­vel no momento. Tente novamente em instantes.",
         )
 
     if resp.status_code != 200:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Não foi possível validar o CPF no cadastro da clínica.",
+            detail="NÃ£o foi possÃ­vel validar o CPF no cadastro da clÃ­nica.",
         )
 
     itens = resp.json().get("items", [])
@@ -258,13 +259,13 @@ async def primeiro_acesso_paciente(
     if paciente_ficha is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="CPF não encontrado no pré-cadastro da clínica. Solicite seu cadastro na recepção.",
+            detail="CPF nÃ£o encontrado no prÃ©-cadastro da clÃ­nica. Solicite seu cadastro na recepÃ§Ã£o.",
         )
 
     if paciente_ficha.get("user_account_id"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Este cadastro já possui uma conta ativada. Faça login com seu e-mail e senha.",
+            detail="Este cadastro jÃ¡ possui uma conta ativada. FaÃ§a login com seu e-mail e senha.",
         )
 
     # 3. Cria a conta de login no auth-service com perfil PACIENTE
@@ -283,11 +284,11 @@ async def primeiro_acesso_paciente(
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Este e-mail ou CPF já está cadastrado.",
+            detail="Este e-mail ou CPF jÃ¡ estÃ¡ cadastrado.",
         )
     await db.refresh(usuario)
 
-    # 4. Vincula o user_account_id na ficha clínica do pacientes-service
+    # 4. Vincula o user_account_id na ficha clÃ­nica do pacientes-service
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
             await client.put(
@@ -297,6 +298,150 @@ async def primeiro_acesso_paciente(
             )
     except httpx.RequestError:
         pass
+
+    access, _jti, vida_segundos = criar_token_acesso(usuario)
+    refresh = gerar_refresh_token()
+    await salvar_refresh(
+        refresh,
+        str(usuario.id),
+        ttl_segundos=settings.jwt_refresh_token_expire_days * 24 * 60 * 60,
+    )
+    return _para_sessao_out(usuario, access, vida_segundos, refresh)
+
+
+
+
+@router.post("/autocadastro-paciente", response_model=SessaoOut, status_code=status.HTTP_201_CREATED)
+async def autocadastro_paciente(
+    dados: AutocadastroPacienteIn,
+    db: AsyncSession = Depends(get_db),
+) -> SessaoOut:
+    email_limpo = dados.email.strip().lower()
+    nome_limpo = dados.nome_completo.strip()
+
+    # 1. Verifica se jÃ¡ existe conta no auth-service com esse CPF ou e-mail
+    existente = (
+        await db.execute(
+            select(Usuario).where(
+                or_(
+                    Usuario.cpf == dados.cpf,
+                    Usuario.email == email_limpo,
+                )
+            )
+        )
+    ).scalar_one_or_none()
+
+    if existente is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="JÃ¡ existe uma conta cadastrada com este CPF ou e-mail. FaÃ§a login com suas credenciais.",
+        )
+
+    headers_servico = {"Authorization": f"Bearer {_gerar_token_servico()}"}
+
+    # 2. Verifica se jÃ¡ existe prÃ©-cadastro na recepÃ§Ã£o para este CPF
+    paciente_existente = None
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp_busca = await client.get(
+                f"{settings.pacientes_service_url}/api/v1/pacientes",
+                params={"busca": dados.cpf, "limit": 10},
+                headers=headers_servico,
+            )
+            if resp_busca.status_code == 200:
+                itens = resp_busca.json().get("items", [])
+                paciente_existente = next(
+                    (
+                        p
+                        for p in itens
+                        if str(p.get("cpf", "")).replace(".", "").replace("-", "") == dados.cpf
+                    ),
+                    None,
+                )
+    except httpx.RequestError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="ServiÃ§o de pacientes indisponÃ­vel no momento. Tente novamente em instantes.",
+        )
+
+    if paciente_existente is not None and paciente_existente.get("user_account_id"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Este CPF jÃ¡ possui uma conta ativada. FaÃ§a login com seu e-mail e senha.",
+        )
+
+    # 3. Cria a conta no auth-service com perfil PACIENTE
+    usuario = Usuario(
+        nome=nome_limpo,
+        email=email_limpo,
+        cpf=dados.cpf,
+        senha_hash=hash_senha(dados.senha),
+        perfil=PerfilUsuario.PACIENTE,
+        status=StatusUsuario.ATIVO,
+    )
+    db.add(usuario)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Este e-mail ou CPF jÃ¡ estÃ¡ cadastrado.",
+        )
+    await db.refresh(usuario)
+
+    # 4. Cria ou vincula a ficha clÃ­nica no pacientes-service
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            if paciente_existente is not None:
+                resp_pac = await client.put(
+                    f"{settings.pacientes_service_url}/api/v1/pacientes/{paciente_existente['id']}",
+                    json={
+                        "email": email_limpo,
+                        "telefone_principal": dados.telefone_principal.strip(),
+                        "user_account_id": str(usuario.id),
+                    },
+                    headers=headers_servico,
+                )
+            else:
+                resp_pac = await client.post(
+                    f"{settings.pacientes_service_url}/api/v1/pacientes",
+                    json={
+                        "nome_completo": nome_limpo,
+                        "cpf": dados.cpf,
+                        "data_nascimento": dados.data_nascimento.isoformat(),
+                        "sexo": dados.sexo or "NAO_INFORMAR",
+                        "telefone_principal": dados.telefone_principal.strip(),
+                        "email": email_limpo,
+                        "user_account_id": str(usuario.id),
+                    },
+                    headers=headers_servico,
+                )
+    except httpx.RequestError:
+        await db.delete(usuario)
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="NÃ£o foi possÃ­vel concluir o cadastro clÃ­nico. Tente novamente.",
+        )
+
+    if resp_pac.status_code not in (200, 201):
+        # Faz rollback da conta no auth-service caso o pacientes-service rejeite (ex.: CPF invÃ¡lido)
+        await db.delete(usuario)
+        await db.commit()
+        detalhe_erro = "Verifique os dados informados (CPF e data de nascimento) e tente novamente."
+        try:
+            body_err = resp_pac.json()
+            if isinstance(body_err.get("detail"), str):
+                detalhe_erro = body_err["detail"]
+            elif isinstance(body_err.get("detail"), list) and body_err["detail"]:
+                detalhe_erro = body_err["detail"][0].get("msg", detalhe_erro).replace("Value error, ", "")
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=detalhe_erro,
+        )
 
     access, _jti, vida_segundos = criar_token_acesso(usuario)
     refresh = gerar_refresh_token()
@@ -351,12 +496,12 @@ async def atualizar_meu_perfil(
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Este e-mail já está em uso por outra conta.",
+            detail="Este e-mail jÃ¡ estÃ¡ em uso por outra conta.",
         )
 
     await db.refresh(usuario)
 
-    # Revoga o access_token anterior e emite uma nova sessão com os dados atualizados
+    # Revoga o access_token anterior e emite uma nova sessÃ£o com os dados atualizados
     try:
         claims = decodificar_token(cred.credentials)
         await revogar_token_acesso(claims["jti"], claims["exp"])
@@ -401,7 +546,7 @@ async def encerrar_sessao(
     if dados is not None and dados.refresh_token:
         await revogar_refresh(dados.refresh_token)
 
-    return MensagemSaida(mensagem="Sessão encerrada.")
+    return MensagemSaida(mensagem="SessÃ£o encerrada.")
 
 
 @router.post("/refresh", response_model=SessaoOut)
@@ -413,20 +558,20 @@ async def renovar_sessao(
     if id_usuario is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Refresh token inválido ou expirado.",
+            detail="Refresh token invÃ¡lido ou expirado.",
         )
 
     try:
         id_uuid = uuid.UUID(id_usuario)
     except ValueError:
-        raise HTTPException(status_code=401, detail="Refresh token inválido.")
+        raise HTTPException(status_code=401, detail="Refresh token invÃ¡lido.")
 
     usuario = (
         await db.execute(select(Usuario).where(Usuario.id == id_uuid))
     ).scalar_one_or_none()
     if usuario is None:
         await revogar_refresh(dados.refresh_token)
-        raise HTTPException(status_code=401, detail="Refresh token inválido.")
+        raise HTTPException(status_code=401, detail="Refresh token invÃ¡lido.")
 
     if usuario.status != StatusUsuario.ATIVO:
         await revogar_refresh(dados.refresh_token)
@@ -441,3 +586,4 @@ async def renovar_sessao(
         ttl_segundos=settings.jwt_refresh_token_expire_days * 24 * 60 * 60,
     )
     return _para_sessao_out(usuario, access, vida_segundos, novo_refresh)
+

@@ -98,6 +98,35 @@ export async function ativarPrimeiroAcesso({ cpf, email, senha }) {
   return sessao;
 }
 
+
+export async function autocadastrarPaciente({
+  nome_completo,
+  cpf,
+  data_nascimento,
+  telefone_principal,
+  sexo = "NAO_INFORMAR",
+  email,
+  senha,
+}) {
+  const sessao = await requestJson("/auth/autocadastro-paciente", {
+    method: "POST",
+    corpo: {
+      nome_completo: nome_completo.trim(),
+      cpf: cpf.replace(/\D/g, ""),
+      data_nascimento,
+      telefone_principal: telefone_principal.trim(),
+      sexo,
+      email: email.trim().toLowerCase(),
+      senha,
+    },
+  });
+  salvarToken(sessao.access_token);
+  salvarRefreshToken(sessao.refresh_token);
+  salvarPerfil(sessao.usuario?.perfil ?? null);
+  salvarUsuario(sessao.usuario ?? null);
+  return sessao;
+}
+
 export async function sair() {
   const token = obterToken();
   const refresh = obterRefreshToken();

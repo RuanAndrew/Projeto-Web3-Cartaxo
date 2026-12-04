@@ -610,29 +610,20 @@ export default function Portal() {
 
   useEffect(() => {
     let ativo = true;
-    const pacienteRaw = obterPacienteId();
 
     async function carregarNomePaciente() {
-      const urls = [`${API_URL}/api/v1/pacientes/me`];
-      if (pacienteRaw) {
-        urls.push(`${API_URL}/api/v1/pacientes/${pacienteRaw}`);
-      }
-
-      for (const url of urls) {
-        try {
-          const resp = await fetchComSessao(url);
-          if (!ativo || !resp.ok) continue;
-          const dados = await resp.json();
-          const nomeCompleto = String(
-            dados?.nome_completo || dados?.nome || ""
-          ).trim();
-          if (nomeCompleto) {
-            setNomePacienteApi(nomeCompleto.split(" ")[0]);
-            return;
-          }
-        } catch {
-          // tenta próximo endpoint
+      try {
+        const respMe = await fetchComSessao(`${API_URL}/api/v1/pacientes/me`);
+        if (!ativo || !respMe.ok) return;
+        const dados = await respMe.json();
+        const nomeCompleto = String(
+          dados?.nome_completo || dados?.nome || ""
+        ).trim();
+        if (nomeCompleto) {
+          setNomePacienteApi(nomeCompleto.split(" ")[0]);
         }
+      } catch {
+        // usa dados do token como fallback
       }
     }
 
