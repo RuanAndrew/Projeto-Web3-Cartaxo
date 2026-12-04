@@ -117,6 +117,23 @@ export default function ChatOrientaSaude() {
     }
   };
 
+  const renderizarTextoFormatado = (texto) => {
+    const linhas = String(texto || "").split("\n");
+    return linhas.map((linha, idxLinha) => {
+      const partes = linha.split(/(\*\*[^*]+\*\*)/g);
+      return (
+        <div key={idxLinha} style={{ minHeight: linha.trim() === "" ? "8px" : "auto" }}>
+          {partes.map((parte, idxParte) => {
+            if (parte.startsWith("**") && parte.endsWith("**") && parte.length > 4) {
+              return <strong key={idxParte}>{parte.slice(2, -2)}</strong>;
+            }
+            return <span key={idxParte}>{parte}</span>;
+          })}
+        </div>
+      );
+    });
+  };
+
   return (
     <div style={{ position: "fixed", bottom: "20px", right: "20px", zIndex: 1000 }}>
       {!aberto ? (
@@ -185,7 +202,7 @@ export default function ChatOrientaSaude() {
                   whiteSpace: "pre-wrap",
                 }}
               >
-                <div>{item.texto}</div>
+                <div>{renderizarTextoFormatado(item.texto)}</div>
 
                 {/* Rastreabilidade da trajetória do agente */}
                 {item.trajetoria && item.trajetoria.length > 0 && (
