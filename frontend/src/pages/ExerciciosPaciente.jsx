@@ -1,61 +1,89 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
 
 import Card from "../components/Card.jsx";
 import Btn from "../components/Btn.jsx";
 import { useToast } from "../components/ToastProvider.jsx";
-import { obterToken } from "../utils/auth.js";
+import {
+  listarPrescricoes,
+  listarRealizacoes,
+  registrarRealizacao,
+} from "../services/exercicios.js";
 
-const EXERCICIOS_API =
-  import.meta.env.VITE_EXERCICIOS_URL || "http://localhost:8000";
+function realizadoHoje(registros) {
+  function chaveData(data) {
+    return [
+      data.getFullYear(),
+      String(data.getMonth() + 1).padStart(2, "0"),
+      String(data.getDate()).padStart(2, "0"),
+    ].join("-");
+  }
+
+  const hoje = chaveData(new Date());
+  return registros.some(
+    (registro) =>
+      chaveData(new Date(registro.realizado_em)) === hoje
+  );
+}
 
 export default function ExerciciosPaciente() {
   const navigate = useNavigate();
   const { showToast } = useToast();
 
-  const [exercicios, setExercicios] = useState([]);
-  const [concluidos, setConcluidos] = useState({});
+  const [prescricoes, setPrescricoes] = useState([]);
+  const [realizacoes, setRealizacoes] = useState({});
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [tentativa, setTentativa] = useState(0);
+  const [registrandoId, setRegistrandoId] = useState(null);
 
   useEffect(() => {
     const controlador = new AbortController();
     setCarregando(true);
     setErro("");
 
-    const token = obterToken();
-
-    axios
-      .get(`${EXERCICIOS_API}/exercicios`, {
-        signal: controlador.signal,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      })
-      .then(({ data }) => {
-        setExercicios(Array.isArray(data) ? data : data.items || []);
-      })
-      .catch((e) => {
-        if (!axios.isCancel(e)) {
-          setErro(
-            e.response?.data?.detail ||
-              "Não foi possível carregar seus exercícios no momento."
-          );
+    async function carregar() {
+      try {
+        const lista = await listarPrescricoes(undefined, {
+          signal: controlador.signal,
+        });
+        const resultados = await Promise.all(
+          lista.map(async (prescricao) => [
+            prescricao.id,
+            await listarRealizacoes(prescricao.id, {
+              signal: controlador.signal,
+            }),
+          ])
+        );
+        if (controlador.signal.aborted) return;
+        setPrescricoes(lista);
+        setRealizacoes(Object.fromEntries(resultados));
+      } catch (error) {
+        if (error.name !== "AbortError" && !controlador.signal.aborted) {
+          setErro(error.message || "Não foi possível carregar seus exercícios.");
         }
-      })
-      .finally(() => {
+      } finally {
         if (!controlador.signal.aborted) setCarregando(false);
-      });
+      }
+    }
 
+    carregar();
     return () => controlador.abort();
   }, [tentativa]);
 
-  function alternarConclusao(exercicio) {
-    const novoStatus = !concluidos[exercicio.id];
-    setConcluidos((prev) => ({ ...prev, [exercicio.id]: novoStatus }));
-
-    if (novoStatus) {
-      showToast(`Exercício "${exercicio.nome}" marcado como concluído!`);
+  async function marcarComoFeito(prescricao) {
+    setRegistrandoId(prescricao.id);
+    try {
+      const registro = await registrarRealizacao(prescricao.id);
+      setRealizacoes((atuais) => ({
+        ...atuais,
+        [prescricao.id]: [...(atuais[prescricao.id] || []), registro],
+      }));
+      showToast("Realização registrada com sucesso.");
+    } catch (error) {
+      showToast(error.message || "Não foi possível registrar a realização.");
+    } finally {
+      setRegistrandoId(null);
     }
   }
 
@@ -77,7 +105,7 @@ export default function ExerciciosPaciente() {
 
       <Card
         title="Plano de exercícios"
-        description="Siga atentamente as instruções de séries, repetições e postura."
+        description="Siga atentamente as instruções de frequência e execução."
       >
         {carregando && (
           <p className="receitas-feedback" role="status">
@@ -94,41 +122,40 @@ export default function ExerciciosPaciente() {
           </div>
         )}
 
-        {!carregando && !erro && exercicios.length === 0 && (
+        {!carregando && !erro && prescricoes.length === 0 && (
           <div className="empty-state">
             <span className="empty-state-icon" aria-hidden="true">
               ▤
             </span>
             <strong>Nenhum exercício prescrito</strong>
             <p>
-              Quando seu médico adicionar exercícios ao seu tratamento, eles
-              aparecerão aqui.
+              Quando seu profissional prescrever exercícios, eles aparecerão
+              aqui.
             </p>
           </div>
         )}
 
-        {!carregando && !erro && exercicios.length > 0 && (
+        {!carregando && !erro && prescricoes.length > 0 && (
           <div className="patient-records-grid">
-            {exercicios.map((ex) => {
-              const finalizado = Boolean(concluidos[ex.id]);
+            {prescricoes.map((prescricao) => {
+              const exercicio = prescricao.exercicio;
+              const registros = realizacoes[prescricao.id] || [];
+              const concluidoHoje = realizadoHoje(registros);
 
               return (
                 <article
                   className="patient-record-card"
-                  key={ex.id}
+                  key={prescricao.id}
                   style={{
-                    opacity: finalizado ? 0.78 : 1,
+                    opacity: concluidoHoje ? 0.78 : 1,
                     transition: "opacity 0.2s ease",
                   }}
                 >
                   <div className="patient-record-card-main">
                     <div className="patient-record-info">
                       <div className="patient-record-name-line">
-                        <strong>{ex.nome}</strong>
-                        <span className="patient-record-badge patient-record-badge-specialty">
-                          {ex.categoria}
-                        </span>
-                        {finalizado && (
+                        <strong>{exercicio.nome}</strong>
+                        {concluidoHoje && (
                           <span className="status-pill status-confirmed">
                             Concluído hoje
                           </span>
@@ -142,20 +169,11 @@ export default function ExerciciosPaciente() {
                           color: "var(--text-secondary, #4b5563)",
                         }}
                       >
-                        {ex.descricao}
+                        {exercicio.descricao}
                       </p>
-
-                      <div
-                        style={{
-                          background: "var(--surface-subtle, #f8fafc)",
-                          padding: "0.65rem 0.85rem",
-                          borderRadius: "8px",
-                          marginTop: "0.5rem",
-                          fontSize: "0.88rem",
-                        }}
-                      >
-                        <strong>Como fazer:</strong> {ex.instrucoes}
-                      </div>
+                      <small className="patient-record-meta">
+                        <strong>Frequência:</strong> {prescricao.frequencia}
+                      </small>
                     </div>
                   </div>
 
@@ -168,9 +186,9 @@ export default function ExerciciosPaciente() {
                       flexWrap: "wrap",
                     }}
                   >
-                    {ex.url_midia && (
+                    {exercicio.link_video && (
                       <a
-                        href={ex.url_midia}
+                        href={exercicio.link_video}
                         target="_blank"
                         rel="noreferrer"
                         className="btn btn-sm btn-outline"
@@ -180,11 +198,16 @@ export default function ExerciciosPaciente() {
                     )}
 
                     <Btn
-                      variant={finalizado ? "secondary" : "primary"}
+                      variant={concluidoHoje ? "secondary" : "primary"}
                       size="sm"
-                      onClick={() => alternarConclusao(ex)}
+                      disabled={concluidoHoje || registrandoId === prescricao.id}
+                      onClick={() => marcarComoFeito(prescricao)}
                     >
-                      {finalizado ? "✓ Concluído" : "Marcar como feito"}
+                      {registrandoId === prescricao.id
+                        ? "Registrando..."
+                        : concluidoHoje
+                          ? "✓ Concluído hoje"
+                          : "Registrar realização"}
                     </Btn>
                   </div>
                 </article>

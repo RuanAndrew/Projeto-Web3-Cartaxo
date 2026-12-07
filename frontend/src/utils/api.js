@@ -17,25 +17,30 @@ export function mensagemPorStatus(status, detalhe) {
   return typeof detalhe === "string" && detalhe ? detalhe : "Ocorreu um erro inesperado.";
 }
 
-/** GET autenticado no API Gateway. Devolve o JSON ou lança ApiError com mensagem pronta para exibir. */
-export async function apiGet(caminho, { signal } = {}) {
+/** Requisição autenticada no API Gateway. Devolve o JSON ou lança ApiError. */
+export async function apiRequest(metodo, caminho, { signal, body } = {}) {
   let token = obterToken() || (await garantirSessaoValida());
   if (!token) throw new ApiError(401, mensagemPorStatus(401));
 
   let resposta;
-  try {
-    resposta = await fetch(`${API_URL}${caminho}`, {
-      headers: { Authorization: `Bearer ${token}` },
+  const enviar = () =>
+    fetch(`${API_URL}${caminho}`, {
+      method: metodo,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
     });
+
+  try {
+    resposta = await enviar();
     if (resposta.status === 401) {
       removerToken();
       token = await garantirSessaoValida();
       if (token) {
-        resposta = await fetch(`${API_URL}${caminho}`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal,
-        });
+        resposta = await enviar();
       }
     }
   } catch (erro) {
@@ -50,8 +55,27 @@ export async function apiGet(caminho, { signal } = {}) {
     } catch {
       /* resposta sem corpo JSON */
     }
+    if (Array.isArray(detalhe)) {
+      detalhe = detalhe.map((item) => item.msg || JSON.stringify(item)).join("; ");
+    }
     throw new ApiError(resposta.status, mensagemPorStatus(resposta.status, detalhe));
   }
 
+  if (resposta.status === 204) return null;
   return resposta.json();
+}
+
+/** GET autenticado no API Gateway. */
+export function apiGet(caminho, opcoes) {
+  return apiRequest("GET", caminho, opcoes);
+}
+
+/** POST autenticado no API Gateway. */
+export function apiPost(caminho, body, opcoes) {
+  return apiRequest("POST", caminho, { ...opcoes, body });
+}
+
+/** PATCH autenticado no API Gateway. */
+export function apiPatch(caminho, body, opcoes) {
+  return apiRequest("PATCH", caminho, { ...opcoes, body });
 }

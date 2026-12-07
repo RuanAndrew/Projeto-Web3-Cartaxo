@@ -1,144 +1,142 @@
 import { useEffect, useMemo, useState } from "react";
-import axios from "axios";
 import Card from "../components/Card.jsx";
 import Btn from "../components/Btn.jsx";
 import { useToast } from "../components/ToastProvider.jsx";
-import { obterToken } from "../utils/auth.js";
+import {
+  atualizarPrescricao,
+  criarExercicio,
+  listarCatalogo,
+  listarPrescricoes,
+  prescreverExercicio,
+} from "../services/exercicios.js";
 
-// Ajuste a URL caso o serviço de exercícios rode em outra porta ou via API Gateway
-const EXERCICIOS_API =
-  import.meta.env.VITE_EXERCICIOS_URL || "http://localhost:8000";
-
-const CATEGORIAS = ["Alongamento", "Fortalecimento", "Mobilidade", "Postural"];
-
-const formInicial = {
-  nome: "",
-  categoria: "Alongamento",
-  descricao: "",
-  instrucoes: "",
-  url_midia: "",
-};
+const FORM_INICIAL = { nome: "", descricao: "", link_video: "" };
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export default function ExerciciosMedico() {
   const { showToast } = useToast();
-
-  const [exercicios, setExercicios] = useState([]);
+  const [catalogo, setCatalogo] = useState([]);
+  const [prescricoes, setPrescricoes] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
-  const [editandoId, setEditandoId] = useState(null);
-
-  const [form, setForm] = useState(formInicial);
+  const [form, setForm] = useState(FORM_INICIAL);
+  const [pacienteId, setPacienteId] = useState("");
+  const [frequencia, setFrequencia] = useState("");
+  const [exercicioSelecionado, setExercicioSelecionado] = useState(null);
   const [busca, setBusca] = useState("");
-  const [categoriaFiltro, setCategoriaFiltro] = useState("Todas");
+  const [filtroPacienteId, setFiltroPacienteId] = useState("");
+  const [buscandoPrescricoes, setBuscandoPrescricoes] = useState(false);
 
-  async function carregarExercicios() {
+  async function carregarCatalogo() {
     setCarregando(true);
     try {
-      const token = obterToken();
-      const { data } = await axios.get(`${EXERCICIOS_API}/exercicios`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      setExercicios(Array.isArray(data) ? data : data.items || []);
+      setCatalogo(await listarCatalogo());
     } catch (error) {
-      showToast(
-        error.response?.data?.detail ||
-          "Não foi possível carregar os exercícios."
-      );
+      showToast(error.message || "Não foi possível carregar o catálogo.");
     } finally {
       setCarregando(false);
     }
   }
 
   useEffect(() => {
-    carregarExercicios();
+    carregarCatalogo();
   }, []);
 
-  function iniciarEdicao(exercicio) {
-    setEditandoId(exercicio.id);
-    setForm({
-      nome: exercicio.nome || "",
-      categoria: exercicio.categoria || "Alongamento",
-      descricao: exercicio.descricao || "",
-      instrucoes: exercicio.instrucoes || "",
-      url_midia: exercicio.url_midia || "",
-    });
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function cancelarEdicao() {
-    setEditandoId(null);
-    setForm(formInicial);
-  }
-
-  async function salvarExercicio(e) {
-    e.preventDefault();
+  async function salvarExercicio(event) {
+    event.preventDefault();
     setSalvando(true);
     try {
-      const token = obterToken();
-      const headers = {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      };
-
-      const payload = {
-        ...form,
-        url_midia: form.url_midia.trim() || null,
-      };
-
-      if (editandoId) {
-        await axios.put(`${EXERCICIOS_API}/exercicios/${editandoId}`, payload, {
-          headers,
-        });
-        showToast("Exercício atualizado com sucesso.");
-      } else {
-        await axios.post(`${EXERCICIOS_API}/exercicios`, payload, { headers });
-        showToast("Exercício cadastrado e liberado para os pacientes.");
-      }
-
-      cancelarEdicao();
-      await carregarExercicios();
+      await criarExercicio({
+        nome: form.nome.trim(),
+        descricao: form.descricao.trim(),
+        link_video: form.link_video.trim() || null,
+      });
+      setForm(FORM_INICIAL);
+      showToast("Exercício adicionado ao catálogo.");
+      await carregarCatalogo();
     } catch (error) {
-      showToast(
-        error.response?.data?.detail || "Erro ao salvar o exercício."
-      );
+      showToast(error.message || "Erro ao cadastrar o exercício.");
     } finally {
       setSalvando(false);
     }
   }
 
-  async function excluirExercicio(id) {
-    if (!window.confirm("Deseja realmente excluir este exercício?")) return;
+  async function salvarPrescricao(event) {
+    event.preventDefault();
+    if (!exercicioSelecionado) return;
+    if (!UUID_REGEX.test(pacienteId.trim())) {
+      showToast("Informe um UUID válido para o cadastro do paciente.");
+      return;
+    }
+
+    setSalvando(true);
     try {
-      const token = obterToken();
-      await axios.delete(`${EXERCICIOS_API}/exercicios/${id}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      await prescreverExercicio({
+        paciente_id: pacienteId.trim(),
+        exercicio_id: exercicioSelecionado.id,
+        frequencia: frequencia.trim(),
       });
-      showToast("Exercício removido com sucesso.");
-      await carregarExercicios();
+      setFiltroPacienteId(pacienteId.trim());
+      setExercicioSelecionado(null);
+      setFrequencia("");
+      setPacienteId("");
+      showToast("Exercício prescrito com sucesso.");
+      await carregarPrescricoes(pacienteId.trim());
     } catch (error) {
-      showToast(
-        error.response?.data?.detail || "Erro ao excluir o exercício."
-      );
+      showToast(error.message || "Erro ao prescrever o exercício.");
+    } finally {
+      setSalvando(false);
     }
   }
 
-  const exerciciosFiltrados = useMemo(() => {
+  async function carregarPrescricoes(id = filtroPacienteId) {
+    if (!UUID_REGEX.test(id.trim())) {
+      showToast("Informe um UUID válido para buscar as prescrições.");
+      return;
+    }
+    setBuscandoPrescricoes(true);
+    try {
+      const resultado = await listarPrescricoes(id.trim());
+      setFiltroPacienteId(id.trim());
+      setPrescricoes(resultado);
+    } catch (error) {
+      showToast(error.message || "Não foi possível carregar as prescrições.");
+    } finally {
+      setBuscandoPrescricoes(false);
+    }
+  }
+
+  async function alternarStatusPrescricao(prescricao) {
+    try {
+      const atualizada = await atualizarPrescricao(prescricao.id, {
+        ativa: !prescricao.ativa,
+      });
+      setPrescricoes((atuais) =>
+        atuais.map((item) => (item.id === atualizada.id ? atualizada : item))
+      );
+      showToast(
+        atualizada.ativa
+          ? "Prescrição reativada."
+          : "Prescrição inativada."
+      );
+    } catch (error) {
+      showToast(error.message || "Não foi possível atualizar a prescrição.");
+    }
+  }
+
+  const catalogoFiltrado = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    return exercicios.filter((item) => {
-      const bateCategoria =
-        categoriaFiltro === "Todas" || item.categoria === categoriaFiltro;
-      const bateBusca =
+    return catalogo.filter(
+      (item) =>
         !termo ||
-        item.nome?.toLowerCase().includes(termo) ||
-        item.descricao?.toLowerCase().includes(termo) ||
-        item.categoria?.toLowerCase().includes(termo);
-      return bateCategoria && bateBusca;
-    });
-  }, [exercicios, busca, categoriaFiltro]);
+        item.nome.toLowerCase().includes(termo) ||
+        item.descricao.toLowerCase().includes(termo)
+    );
+  }, [catalogo, busca]);
 
   return (
     <main className="patient-admin page-stack">
-      {/* Formulário de Criação / Edição pelo Médico */}
       <section className="card patient-form-card">
         <header className="patient-card-top">
           <div className="patient-card-top-left">
@@ -160,272 +158,239 @@ export default function ExerciciosMedico() {
               </svg>
             </span>
             <div>
-              <h2 className="card-title">
-                {editandoId
-                  ? "Editar exercício prescrito"
-                  : "Prescrever novo exercício"}
-              </h2>
+              <h2 className="card-title">Adicionar exercício ao catálogo</h2>
             </div>
           </div>
-
-          {editandoId && (
-            <span className="patient-editing-badge">Modo edição</span>
-          )}
         </header>
 
         <form className="patient-structured-form" onSubmit={salvarExercicio}>
-          <div className="patient-form-section">
-            <div className="patient-form-section-title">
-              <span className="patient-section-num">1</span>
-              <strong>Identificação do exercício</strong>
-            </div>
+          <div className="patient-grid">
+            <label className="patient-field patient-span-2">
+              <span>
+                Nome do exercício <abbr title="Obrigatório">*</abbr>
+              </span>
+              <input
+                required
+                maxLength={100}
+                value={form.nome}
+                onChange={(event) =>
+                  setForm({ ...form, nome: event.target.value })
+                }
+              />
+            </label>
 
-            <div className="patient-grid patient-grid-contact">
-              <label className="patient-field patient-span-2">
-                <span>
-                  Nome do exercício <abbr title="Obrigatório">*</abbr>
-                </span>
-                <input
-                  required
-                  placeholder="Ex.: Alongamento cervical lateral"
-                  value={form.nome}
-                  onChange={(e) => setForm({ ...form, nome: e.target.value })}
-                />
-              </label>
+            <label className="patient-field patient-span-2">
+              <span>
+                Descrição e instruções <abbr title="Obrigatório">*</abbr>
+              </span>
+              <textarea
+                required
+                maxLength={5000}
+                rows={4}
+                value={form.descricao}
+                onChange={(event) =>
+                  setForm({ ...form, descricao: event.target.value })
+                }
+              />
+            </label>
 
-              <label className="patient-field">
-                <span>
-                  Categoria <abbr title="Obrigatório">*</abbr>
-                </span>
-                <select
-                  value={form.categoria}
-                  onChange={(e) =>
-                    setForm({ ...form, categoria: e.target.value })
-                  }
-                >
-                  {CATEGORIAS.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </div>
-
-          <div className="patient-form-section">
-            <div className="patient-form-section-title">
-              <span className="patient-section-num">2</span>
-              <strong>Orientação clínica e execução</strong>
-            </div>
-
-            <div className="patient-grid">
-              <label className="patient-field patient-span-2">
-                <span>
-                  Descrição / Objetivo clínico <abbr title="Obrigatório">*</abbr>
-                </span>
-                <input
-                  required
-                  placeholder="Ex.: Alívio de tensão na região do trapézio e pescoço"
-                  value={form.descricao}
-                  onChange={(e) =>
-                    setForm({ ...form, descricao: e.target.value })
-                  }
-                />
-              </label>
-
-              <label className="patient-field patient-span-2">
-                <span>
-                  Instruções detalhadas (séries, repetições e postura){" "}
-                  <abbr title="Obrigatório">*</abbr>
-                </span>
-                <textarea
-                  required
-                  rows={3}
-                  style={{
-                    width: "100%",
-                    padding: "0.65rem 0.85rem",
-                    borderRadius: "8px",
-                    border: "1px solid var(--border-color, #d1d5db)",
-                    fontFamily: "inherit",
-                  }}
-                  placeholder="Descreva passo a passo como o paciente deve realizar o movimento, quantidade de séries e tempo de descanso..."
-                  value={form.instrucoes}
-                  onChange={(e) =>
-                    setForm({ ...form, instrucoes: e.target.value })
-                  }
-                />
-              </label>
-
-              <label className="patient-field patient-span-2">
-                <span>Link de vídeo ou imagem demonstrativa (opcional)</span>
-                <input
-                  type="url"
-                  placeholder="https://www.youtube.com/watch?v=..."
-                  value={form.url_midia}
-                  onChange={(e) =>
-                    setForm({ ...form, url_midia: e.target.value })
-                  }
-                />
-              </label>
-            </div>
+            <label className="patient-field patient-span-2">
+              <span>Link de vídeo demonstrativo (opcional)</span>
+              <input
+                type="url"
+                maxLength={255}
+                placeholder="https://..."
+                value={form.link_video}
+                onChange={(event) =>
+                  setForm({ ...form, link_video: event.target.value })
+                }
+              />
+            </label>
           </div>
 
           <div className="patient-form-footer">
             <span className="patient-required-hint">
               Campos marcados com <strong>*</strong> são obrigatórios
             </span>
-
-            <div className="patient-form-buttons">
-              {editandoId ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={cancelarEdicao}
-                >
-                  Cancelar edição
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setForm(formInicial)}
-                >
-                  Limpar campos
-                </button>
-              )}
-
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={salvando}
-              >
-                {salvando
-                  ? "Salvando..."
-                  : editandoId
-                    ? "Salvar alterações"
-                    : "+ Salvar e publicar exercício"}
-              </button>
-            </div>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={salvando}
+            >
+              {salvando ? "Salvando..." : "Adicionar ao catálogo"}
+            </button>
           </div>
         </form>
       </section>
 
-      {/* Grade de Cards dos Exercícios Cadastrados */}
       <Card>
-        <div className="records-Directory-header">
+        <div className="records-directory-header">
           <div className="records-directory-title-group">
-            <h3 className="card-title">Exercícios cadastrados</h3>
+            <h3 className="card-title">Catálogo de exercícios</h3>
             <span className="records-count-badge">
-              {exerciciosFiltrados.length} exercício(s)
+              {catalogoFiltrado.length} exercício(s)
             </span>
           </div>
-
-          <div className="records-directory-controls">
-            <div
-              className="records-specialty-pills"
-              role="group"
-              aria-label="Filtrar por categoria"
-            >
-              {["Todas", ...CATEGORIAS].map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  className={`records-filter-pill ${
-                    categoriaFiltro === cat ? "records-filter-pill-active" : ""
-                  }`}
-                  onClick={() => setCategoriaFiltro(cat)}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            <label className="search-field records-search-field">
-              <span className="search-symbol" aria-hidden="true">
-                ⌕
-              </span>
-              <input
-                type="search"
-                aria-label="Buscar exercício"
-                placeholder="Buscar por nome ou descrição..."
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-              />
-            </label>
-          </div>
+          <label className="search-field records-search-field">
+            <span className="search-symbol" aria-hidden="true">
+              ⌕
+            </span>
+            <input
+              type="search"
+              aria-label="Buscar exercício"
+              placeholder="Buscar por nome ou descrição..."
+              value={busca}
+              onChange={(event) => setBusca(event.target.value)}
+            />
+          </label>
         </div>
 
         {carregando ? (
           <p className="receitas-feedback" role="status">
-            Carregando exercícios...
+            Carregando catálogo...
           </p>
-        ) : exerciciosFiltrados.length === 0 ? (
+        ) : catalogoFiltrado.length === 0 ? (
           <div className="empty-state">
-            <span className="empty-state-icon">⌕</span>
             <strong>Nenhum exercício encontrado</strong>
-            <p>
-              Utilize o formulário acima para descrever um novo exercício ou
-              ajuste os filtros.
-            </p>
+            <p>Adicione um exercício ao catálogo ou ajuste a busca.</p>
           </div>
         ) : (
           <div className="patient-records-grid">
-            {exerciciosFiltrados.map((ex) => (
-              <article className="patient-record-card" key={ex.id}>
+            {catalogoFiltrado.map((exercicio) => (
+              <article className="patient-record-card" key={exercicio.id}>
                 <div className="patient-record-card-main">
                   <div className="patient-record-info">
-                    <div className="patient-record-name-line">
-                      <strong>{ex.nome}</strong>
-                      <span className="patient-record-badge patient-record-badge-specialty">
-                        {ex.categoria}
-                      </span>
-                    </div>
-
-                    <p
-                      style={{
-                        margin: "0.4rem 0",
-                        fontSize: "0.9rem",
-                        color: "var(--text-secondary, #4b5563)",
-                      }}
-                    >
-                      {ex.descricao}
-                    </p>
-
-                    <small className="patient-record-meta">
-                      <strong>Instruções:</strong> {ex.instrucoes}
-                    </small>
+                    <strong>{exercicio.nome}</strong>
+                    <p>{exercicio.descricao}</p>
                   </div>
                 </div>
-
-                <div
-                  className="patient-record-card-action"
-                  style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}
-                >
-                  {ex.url_midia && (
+                <div className="patient-record-card-action">
+                  {exercicio.link_video && (
                     <a
-                      href={ex.url_midia}
+                      href={exercicio.link_video}
                       target="_blank"
                       rel="noreferrer"
                       className="btn btn-sm btn-secondary"
                     >
-                      Ver mídia ↗
+                      Ver vídeo ↗
                     </a>
                   )}
                   <Btn
                     variant="outline"
                     size="sm"
-                    onClick={() => iniciarEdicao(ex)}
+                    onClick={() => setExercicioSelecionado(exercicio)}
                   >
-                    Editar
+                    Prescrever
                   </Btn>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-danger"
-                    onClick={() => excluirExercicio(ex.id)}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {exercicioSelecionado && (
+        <section className="card patient-form-card">
+          <header className="patient-card-top">
+            <div>
+              <h3 className="card-title">
+                Prescrever: {exercicioSelecionado.nome}
+              </h3>
+            </div>
+            <Btn
+              variant="secondary"
+              onClick={() => setExercicioSelecionado(null)}
+            >
+              Cancelar
+            </Btn>
+          </header>
+          <form className="patient-structured-form" onSubmit={salvarPrescricao}>
+            <div className="patient-grid">
+              <label className="patient-field patient-span-2">
+                <span>
+                  UUID do cadastro do paciente{" "}
+                  <abbr title="Obrigatório">*</abbr>
+                </span>
+                <input
+                  required
+                  value={pacienteId}
+                  onChange={(event) => setPacienteId(event.target.value)}
+                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                />
+              </label>
+              <label className="patient-field patient-span-2">
+                <span>
+                  Frequência <abbr title="Obrigatório">*</abbr>
+                </span>
+                <input
+                  required
+                  maxLength={100}
+                  value={frequencia}
+                  onChange={(event) => setFrequencia(event.target.value)}
+                  placeholder="Ex.: 3x por semana"
+                />
+              </label>
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={salvando}
+            >
+              {salvando ? "Salvando..." : "Confirmar prescrição"}
+            </button>
+          </form>
+        </section>
+      )}
+
+      <Card
+        title="Prescrições do paciente"
+        description="Consulte ou altere o estado das prescrições pelo UUID do cadastro."
+      >
+        <form
+          className="patient-form-buttons"
+          onSubmit={(event) => {
+            event.preventDefault();
+            carregarPrescricoes();
+          }}
+        >
+          <label className="patient-field">
+            <span>UUID do cadastro do paciente</span>
+            <input
+              required
+              value={filtroPacienteId}
+              onChange={(event) => setFiltroPacienteId(event.target.value)}
+              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+            />
+          </label>
+          <button
+            type="submit"
+            className="btn btn-secondary"
+            disabled={buscandoPrescricoes}
+          >
+            {buscandoPrescricoes ? "Buscando..." : "Buscar prescrições"}
+          </button>
+        </form>
+
+        {prescricoes.length > 0 && (
+          <div className="patient-records-grid">
+            {prescricoes.map((prescricao) => (
+              <article className="patient-record-card" key={prescricao.id}>
+                <div className="patient-record-card-main">
+                  <div className="patient-record-info">
+                    <strong>{prescricao.exercicio.nome}</strong>
+                    <p>{prescricao.exercicio.descricao}</p>
+                    <small>Frequência: {prescricao.frequencia}</small>
+                  </div>
+                </div>
+                <div className="patient-record-card-action">
+                  <span>{prescricao.ativa ? "Ativa" : "Inativa"}</span>
+                  <Btn
+                    variant="outline"
+                    size="sm"
+                    onClick={() => alternarStatusPrescricao(prescricao)}
                   >
-                    Excluir
-                  </button>
+                    {prescricao.ativa ? "Inativar" : "Reativar"}
+                  </Btn>
                 </div>
               </article>
             ))}
