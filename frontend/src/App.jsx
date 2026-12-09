@@ -175,37 +175,7 @@ export default function App() {
             />
           </Route>
 
-          {/* CENTRAL DE RECEPÇÃO (EXCLUSIVO PARA PERFIL ATENDENTE AUTENTICADO) */}
-          <Route
-            path="/recepcao"
-            element={
-              <RotaProtegida perfisPermitidos={["ATENDENTE"]}>
-                <ReceptionLayout />
-              </RotaProtegida>
-            }
-          >
-            <Route
-              index
-              element={<Navigate to="/recepcao/agenda" replace />}
-            />
-            <Route path="agenda" element={<AgendaConfigAdmin />} />
-            <Route
-              path="agenda/calendario"
-              element={<AgendaCalendarioAdmin />}
-            />
-            <Route path="/exercicios" element={<ExerciciosMedico />} />
-
-            <Route
-              path="profissionais"
-              element={<ProfissionaisAdmin />}
-            />
-            <Route
-              path="especialidades"
-              element={<EspecialidadesAdmin />}
-            />
-          </Route>
-
-          {/* CENTRAL DE RECEPÇÃO (EXCLUSIVO PARA PERFIL ATENDENTE AUTENTICADO) */}
+{/* CENTRAL DE RECEPÇÃO (EXCLUSIVO PARA PERFIL ATENDENTE AUTENTICADO) */}
           <Route
             path="/recepcao"
             element={
@@ -245,29 +215,7 @@ export default function App() {
             element={<Navigate to="/recepcao/especialidades" replace />}
           />
 
-          {/* ÁREA MÉDICA (EXCLUSIVO PARA PERFIL PROFISSIONAL AUTENTICADO) */}
-          <Route
-            element={
-              <RotaProtegida perfisPermitidos={["PROFISSIONAL"]}>
-                <DoctorLayout />
-              </RotaProtegida>
-            }
-          >
-            <Route path="/agenda" element={<Agenda />} />
-            <Route path="/historico" element={<HistoricoAgenda />} />
-            <Route path="/agenda/historico" element={<HistoricoAgenda />} />
-            <Route
-              path="/prontuarios"
-              element={<Prontuarios />}
-            />
-            <Route
-              path="/prontuario/:id"
-              element={<Prontuario />}
-            />
-            <Route path="/exercicios" element={<ExerciciosMedico />} />
-          </Route>
-
-          {/* ÁREA MÉDICA (EXCLUSIVO PARA PERFIL PROFISSIONAL AUTENTICADO) */}
+{/* ÁREA MÉDICA (EXCLUSIVO PARA PERFIL PROFISSIONAL AUTENTICADO) */}
           <Route
             element={
               <RotaProtegida perfisPermitidos={["PROFISSIONAL"]}>
@@ -280,6 +228,7 @@ export default function App() {
             <Route path="/agenda/historico" element={<HistoricoAgenda />} />
             <Route path="/prontuarios" element={<Prontuarios />} />
             <Route path="/prontuario/:id" element={<Prontuario />} />
+            <Route path="/exercicios" element={<ExerciciosMedico />} />
             <Route path="/medico/perfil" element={<PerfilConta />} />
           </Route>
 

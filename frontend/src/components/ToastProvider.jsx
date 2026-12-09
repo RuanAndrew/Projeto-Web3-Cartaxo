@@ -59,6 +59,7 @@ export function ToastProvider({ children }) {
         <div
           key={toast.id}
           className="toast"
+          style={{ bottom: "84px", right: "24px", zIndex: 1100 }}
           role="status"
           aria-live="polite"
         >
