@@ -173,6 +173,14 @@ export default function App() {
               path="usuarios"
               element={<ListaUsuariosAdmin />}
             />
+            <Route
+              path="profissionais"
+              element={<ProfissionaisAdmin />}
+            />
+            <Route
+              path="especialidades"
+              element={<EspecialidadesAdmin />}
+            />
           </Route>
 
 {/* CENTRAL DE RECEPÇÃO (EXCLUSIVO PARA PERFIL ATENDENTE AUTENTICADO) */}
@@ -188,8 +196,6 @@ export default function App() {
             <Route path="agenda" element={<AgendaConfigAdmin />} />
             <Route path="agenda/calendario" element={<AgendaCalendarioAdmin />} />
             <Route path="pacientes" element={<Pacientes />} />
-            <Route path="profissionais" element={<ProfissionaisAdmin />} />
-            <Route path="especialidades" element={<EspecialidadesAdmin />} />
             <Route path="perfil" element={<PerfilConta />} />
           </Route>
 
@@ -206,14 +212,7 @@ export default function App() {
             path="/admin/pacientes"
             element={<Navigate to="/recepcao/pacientes" replace />}
           />
-          <Route
-            path="/admin/profissionais"
-            element={<Navigate to="/recepcao/profissionais" replace />}
-          />
-          <Route
-            path="/admin/especialidades"
-            element={<Navigate to="/recepcao/especialidades" replace />}
-          />
+
 
 {/* ÁREA MÉDICA (EXCLUSIVO PARA PERFIL PROFISSIONAL AUTENTICADO) */}
           <Route

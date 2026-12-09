@@ -8,7 +8,6 @@ import {
   alterarStatusProfissional,
   associarEspecialidades,
   atualizarProfissional,
-  criarProfissional,
   desassociarEspecialidades,
   listarEspecialidades,
   listarProfissionais,

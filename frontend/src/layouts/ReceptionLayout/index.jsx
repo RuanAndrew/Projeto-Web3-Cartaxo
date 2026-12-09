@@ -81,8 +81,6 @@ const TITLES = {
   "/recepcao/agenda": "Agendamento de Consultas",
   "/recepcao/agenda/calendario": "Calendário da Agenda",
   "/recepcao/pacientes": "Cadastro de Pacientes",
-  "/recepcao/profissionais": "Equipe de Profissionais",
-  "/recepcao/especialidades": "Catálogo de Especialidades",
   "/recepcao/perfil": "Meu Perfil",
 };
 
