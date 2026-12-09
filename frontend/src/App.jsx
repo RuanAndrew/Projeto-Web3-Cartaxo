@@ -36,6 +36,8 @@ import AdminLayout from "./layouts/AdminLayout/index.jsx";
 import ReceptionLayout from "./layouts/ReceptionLayout/index.jsx";
 import DoctorLayout from "./layouts/DoctorLayout/index.jsx";
 import PatientLayout from "./layouts/PatientLayout/index.jsx";
+import ExerciciosMedico from "./pages/ExerciciosMedico.jsx";
+import ExerciciosPaciente from "./pages/ExerciciosPaciente.jsx";
 
 const ABA_LOGIN_POR_PERFIL = {
   ADMIN: {
@@ -191,7 +193,8 @@ export default function App() {
               path="agenda/calendario"
               element={<AgendaCalendarioAdmin />}
             />
-            <Route path="pacientes" element={<Pacientes />} />
+            <Route path="/exercicios" element={<ExerciciosMedico />} />
+
             <Route
               path="profissionais"
               element={<ProfissionaisAdmin />}
@@ -261,6 +264,7 @@ export default function App() {
               path="/prontuario/:id"
               element={<Prontuario />}
             />
+            <Route path="/exercicios" element={<ExerciciosMedico />} />
           </Route>
 
           {/* ÁREA MÉDICA (EXCLUSIVO PARA PERFIL PROFISSIONAL AUTENTICADO) */}
@@ -294,6 +298,7 @@ export default function App() {
           >
             <Route path="/portal" element={<Portal />} />
             <Route path="/portal/receitas" element={<Receitas />} />
+            <Route path="/portal/exercicios" element={<ExerciciosPaciente />} />
             <Route path="/perfil" element={<PatientProfile />} />
           </Route>
 

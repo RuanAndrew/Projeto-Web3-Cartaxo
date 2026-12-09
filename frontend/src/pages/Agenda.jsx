@@ -1465,8 +1465,25 @@ export default function Agenda() {
     }
   }
 
-  function iniciarConsulta(pacienteId) {
-    navigate(`/prontuario/${pacienteId}`);
+  function iniciarConsulta(pacienteId, appointment) {
+    navigate(`/prontuario/${pacienteId}`, {
+      state: {
+        appointmentId: appointment?.id || "",
+        patient: appointment?.pacienteInfo
+          ? {
+              ...appointment.pacienteInfo,
+              name:
+                appointment.pacienteInfo.nome ||
+                appointment.pacienteInfo.nome_completo,
+              specialty: appointment.especialidade || "Atendimento clínico",
+              modality:
+                appointment.modalidade === "teleconsulta"
+                  ? "Teleconsulta"
+                  : "Presencial",
+            }
+          : null,
+      },
+    });
   }
 
   return (
@@ -2059,7 +2076,7 @@ export default function Agenda() {
                           <Btn
                             size="sm"
                             onClick={() =>
-                              iniciarConsulta(appointment.paciente_id)
+                              iniciarConsulta(appointment.paciente_id, appointment)
                             }
                           >
                             ▶ Iniciar consulta
@@ -2109,7 +2126,7 @@ export default function Agenda() {
                             variant="outline"
                             size="sm"
                             onClick={() =>
-                              iniciarConsulta(appointment.paciente_id)
+                              iniciarConsulta(appointment.paciente_id, appointment)
                             }
                           >
                             Abrir prontuário →
@@ -2188,7 +2205,7 @@ export default function Agenda() {
                             variant="secondary"
                             size="sm"
                             onClick={() =>
-                              iniciarConsulta(appointment.paciente_id)
+                              iniciarConsulta(appointment.paciente_id, appointment)
                             }
                           >
                             Ver prontuário

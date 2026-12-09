@@ -64,6 +64,28 @@ const clinicalNavigation = [
       </svg>
     ),
   },
+  {
+    label: "Exercícios",
+    path: "/exercicios",
+    end: false,
+    icon: (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M6.5 6.5h11" />
+        <path d="M6.5 17.5h11" />
+        <path d="M3 10v4" />
+        <path d="M21 10v4" />
+        <path d="M6 8v8" />
+        <path d="M18 8v8" />
+      </svg>
+    ),
+  },
 ];
 
 function obterIniciais(nome = "") {
@@ -89,12 +111,18 @@ export default function DoctorLayout() {
       : location.pathname === "/historico" ||
           location.pathname === "/agenda/historico"
         ? "Consultas"
+<<<<<<< HEAD
         : location.pathname === "/pacientes"
           ? "Pacientes"
           : location.pathname === "/medico/perfil"
             ? "Meu perfil"
             : "Agenda clínica";
 
+=======
+        : location.pathname === "/exercicios"
+          ? "Exercícios"
+          : "Agenda clínica";
+>>>>>>> main
   const formattedDate = new Intl.DateTimeFormat("pt-BR", {
     weekday: "long",
     day: "2-digit",
