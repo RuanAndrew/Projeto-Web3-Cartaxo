@@ -229,7 +229,7 @@ async def test_criar_teleconsulta_e_registrar_link_meet(client: AsyncClient):
     assert resp_create.status_code == 201
     criado = resp_create.json()
     assert criado["modalidade"] == "teleconsulta"
-    assert criado["link_teleconsulta"] is None
+    assert criado["link_teleconsulta"].startswith("https://meet.jit.si/clinica-cartaxo-")
 
     link_meet = "https://meet.google.com/abc-defg-hij"
     resp_link = await client.patch(

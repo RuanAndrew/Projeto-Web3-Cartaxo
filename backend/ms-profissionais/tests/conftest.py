@@ -14,6 +14,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
+from src.core.security import UsuarioAutenticado, exigir_equipe_clinica, obter_usuario_atual
 from src.infrastructure.database import Base, get_db
 from src.main import app
 

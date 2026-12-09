@@ -1,6 +1,5 @@
 ﻿$ErrorActionPreference = "Continue"
 
-# Orquestrador externo: dispara a suite isolada de cada microsservico sem acoplar codigo ou bancos.
 $servicos = @(
     "api-gateway",
     "auth-service",
@@ -17,11 +16,11 @@ $falhas = @()
 Write-Host "=== Executando suites isoladas de todos os 8 microsservicos ===" -ForegroundColor Cyan
 foreach ($svc in $servicos) {
     Write-Host "`n--- [$svc] ---" -ForegroundColor Yellow
-    $venvPy = "backend\$svc\.venv\Scripts\python.exe"
-    if (Test-Path $venvPy) {
-        & $venvPy -m pytest "backend\$svc\tests" -q
+    if ($svc -eq "ms-profissionais") {
+        $absTests = (Resolve-Path "backend\ms-profissionais\tests").Path
+        docker compose run --rm -e TEST_DATABASE_URL="postgresql+psycopg://profissionais_user:profissionais_pass@profissionais-db:5432/profissionais_test" -v "${absTests}:/app/tests:ro" ms-profissionais sh -c "pip install -q pytest httpx && python -m pytest tests -p no:cacheprovider -q"
     } else {
-        docker compose exec -T $svc pytest tests -q
+        docker compose exec -T $svc python -m pytest tests -q
     }
 
     if ($LASTEXITCODE -ne 0) {
@@ -31,9 +30,9 @@ foreach ($svc in $servicos) {
 
 Write-Host "`n=== Resumo da Execucao ===" -ForegroundColor Cyan
 if ($falhas.Count -eq 0) {
-    Write-Host "Todos os microsservicos passaram nos testes!" -ForegroundColor Green
+    Write-Host "Todos os 8 microsservicos passaram nos testes!" -ForegroundColor Green
     exit 0
 } else {
-    Write-Host "Falha ou container parado em: $($falhas -join ', ')" -ForegroundColor Red
+    Write-Host "Falha em: $($falhas -join ', ')" -ForegroundColor Red
     exit 1
 }

@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 import uuid
 import httpx
 import pytest
+import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
 from src.api.routers import auth as auth_router
@@ -100,7 +101,7 @@ def fake_db():
 def sessoes_mock(monkeypatch):
     estado = {"salvos": [], "revogados_usuario": [], "tokens_revogados": []}
 
-    async def _salvar_refresh(refresh_token, user_id):
+    async def _salvar_refresh(refresh_token, user_id, **kwargs):
         estado["salvos"].append((refresh_token, str(user_id)))
 
     async def _revogar_todos(user_id):
@@ -119,7 +120,7 @@ def sessoes_mock(monkeypatch):
     return estado
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def client(fake_db, sessoes_mock):
     async def _override_db():
         yield fake_db
@@ -144,12 +145,15 @@ async def test_login_sucesso_e_senha_invalida(client: AsyncClient, fake_db: Fake
         senha_hash=hash_senha("SenhaForte123"),
         perfil=PerfilUsuario.PACIENTE,
         status=StatusUsuario.ATIVO,
+        permissao_especial=False,
+        criado_em=datetime.now(timezone.utc),
+        atualizado_em=datetime.now(timezone.utc),
     )
     fake_db.usuarios.append(usuario)
 
     resp_ok = await client.post(
         "/auth/login",
-        json={"identificador": "marcela@clinica.dev", "senha": "SenhaForte123"},
+        json={"email": "marcela@clinica.dev", "senha": "SenhaForte123"},
     )
     assert resp_ok.status_code == 200
     body = resp_ok.json()
@@ -158,7 +162,7 @@ async def test_login_sucesso_e_senha_invalida(client: AsyncClient, fake_db: Fake
 
     resp_erro = await client.post(
         "/auth/login",
-        json={"identificador": "marcela@clinica.dev", "senha": "SenhaErrada"},
+        json={"email": "marcela@clinica.dev", "senha": "SenhaErrada"},
     )
     assert resp_erro.status_code == 401
 
@@ -190,7 +194,7 @@ async def test_primeiro_acesso_bloqueia_data_nascimento_divergente(
     resp = await client.post(
         "/auth/primeiro-acesso",
         json={
-            "cpf": "111.222.333-44",
+            "cpf": "11122233344",
             "data_nascimento": "1990-01-01",
             "email": "ana@clinica.dev",
             "senha": "SenhaSegura123",
@@ -232,7 +236,7 @@ async def test_primeiro_acesso_desfaz_conta_se_vinculo_falhar(
     resp = await client.post(
         "/auth/primeiro-acesso",
         json={
-            "cpf": "111.222.333-44",
+            "cpf": "11122233344",
             "data_nascimento": "1998-06-03",
             "email": "ana@clinica.dev",
             "senha": "SenhaSegura123",
@@ -274,7 +278,7 @@ async def test_primeiro_acesso_com_sucesso_ativa_conta(
     resp = await client.post(
         "/auth/primeiro-acesso",
         json={
-            "cpf": "111.222.333-44",
+            "cpf": "11122233344",
             "data_nascimento": "1998-06-03",
             "email": "ana@clinica.dev",
             "senha": "SenhaSegura123",
@@ -312,6 +316,7 @@ async def test_autocadastro_desfaz_conta_se_criacao_ficha_falhar(
             "nome_completo": "Carlos Souza",
             "cpf": "99988877766",
             "data_nascimento": "1995-04-12",
+            "telefone_principal": "81999998888",
             "email": "carlos@clinica.dev",
             "senha": "SenhaSegura123",
         },

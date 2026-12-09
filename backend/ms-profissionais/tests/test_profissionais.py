@@ -93,6 +93,8 @@ class TestManutencaoProfissional:
             "nome": "Ana Maria",
             "documento_registro": "NOVO-1",
             "ativo": False,
+            "email_contato": None,
+            "telefone": None,
             "especialidades": [],
             "disponibilidades": [],
         }
