@@ -111,18 +111,13 @@ export default function DoctorLayout() {
       : location.pathname === "/historico" ||
           location.pathname === "/agenda/historico"
         ? "Consultas"
-<<<<<<< HEAD
-        : location.pathname === "/pacientes"
-          ? "Pacientes"
-          : location.pathname === "/medico/perfil"
-            ? "Meu perfil"
-            : "Agenda clínica";
-
-=======
         : location.pathname === "/exercicios"
           ? "Exercícios"
-          : "Agenda clínica";
->>>>>>> main
+          : location.pathname === "/pacientes"
+            ? "Pacientes"
+            : location.pathname === "/medico/perfil"
+              ? "Meu perfil"
+              : "Agenda clínica";
   const formattedDate = new Intl.DateTimeFormat("pt-BR", {
     weekday: "long",
     day: "2-digit",
