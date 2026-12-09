@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -37,6 +37,7 @@ from src.infrastructure.database import get_db
 from src.infrastructure.sessoes import (
     buscar_usuario_do_refresh,
     revogar_refresh,
+    revogar_todos_refresh_usuario,
     revogar_token_acesso,
     salvar_refresh,
 )
@@ -265,7 +266,14 @@ async def primeiro_acesso_paciente(
     if paciente_ficha.get("user_account_id"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Este cadastro jÃ¡ possui uma conta ativada. FaÃ§a login com seu e-mail e senha.",
+            detail="Este cadastro já possui uma conta ativada. Faça login com seu e-mail e senha.",
+        )
+
+    data_ficha = str(paciente_ficha.get("data_nascimento", "")).split("T")[0]
+    if data_ficha != dados.data_nascimento.isoformat():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Os dados informados não conferem com o pré-cadastro da clínica.",
         )
 
     # 3. Cria a conta de login no auth-service com perfil PACIENTE
@@ -284,20 +292,33 @@ async def primeiro_acesso_paciente(
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Este e-mail ou CPF jÃ¡ estÃ¡ cadastrado.",
+            detail="Este e-mail ou CPF já está cadastrado.",
         )
     await db.refresh(usuario)
 
-    # 4. Vincula o user_account_id na ficha clÃ­nica do pacientes-service
+    # 4. Vincula o user_account_id na ficha clínica do pacientes-service
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
-            await client.put(
+            resp_put = await client.put(
                 f"{settings.pacientes_service_url}/api/v1/pacientes/{paciente_ficha['id']}",
                 json={"user_account_id": str(usuario.id)},
                 headers=headers_servico,
             )
     except httpx.RequestError:
-        pass
+        await db.delete(usuario)
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Não foi possível vincular sua ficha clínica. Tente novamente em instantes.",
+        )
+
+    if resp_put.status_code not in (200, 201):
+        await db.delete(usuario)
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Falha ao vincular sua conta ao cadastro clínico.",
+        )
 
     access, _jti, vida_segundos = criar_token_acesso(usuario)
     refresh = gerar_refresh_token()
@@ -348,27 +369,40 @@ async def autocadastro_paciente(
                 params={"busca": dados.cpf, "limit": 10},
                 headers=headers_servico,
             )
-            if resp_busca.status_code == 200:
-                itens = resp_busca.json().get("items", [])
-                paciente_existente = next(
-                    (
-                        p
-                        for p in itens
-                        if str(p.get("cpf", "")).replace(".", "").replace("-", "") == dados.cpf
-                    ),
-                    None,
-                )
     except httpx.RequestError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="ServiÃ§o de pacientes indisponÃ­vel no momento. Tente novamente em instantes.",
+            detail="Serviço de pacientes indisponível no momento. Tente novamente em instantes.",
         )
 
-    if paciente_existente is not None and paciente_existente.get("user_account_id"):
+    if resp_busca.status_code != 200:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Este CPF jÃ¡ possui uma conta ativada. FaÃ§a login com seu e-mail e senha.",
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Não foi possível verificar o cadastro clínico no momento.",
         )
+
+    itens = resp_busca.json().get("items", [])
+    paciente_existente = next(
+        (
+            p
+            for p in itens
+            if str(p.get("cpf", "")).replace(".", "").replace("-", "") == dados.cpf
+        ),
+        None,
+    )
+
+    if paciente_existente is not None:
+        if paciente_existente.get("user_account_id"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este CPF já possui uma conta ativada. Faça login com seu e-mail e senha.",
+            )
+        data_ficha = str(paciente_existente.get("data_nascimento", "")).split("T")[0]
+        if data_ficha != dados.data_nascimento.isoformat():
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Este CPF já possui pré-cadastro na clínica, mas a data de nascimento não confere.",
+            )
 
     # 3. Cria a conta no auth-service com perfil PACIENTE
     usuario = Usuario(
@@ -480,9 +514,11 @@ async def atualizar_meu_perfil(
             usuario.email = novo_email
             alterou = True
 
+    trocou_senha = False
     if dados.nova_senha is not None and dados.nova_senha.strip():
         usuario.senha_hash = hash_senha(dados.nova_senha)
         alterou = True
+        trocou_senha = True
 
     if not alterou:
         raise HTTPException(

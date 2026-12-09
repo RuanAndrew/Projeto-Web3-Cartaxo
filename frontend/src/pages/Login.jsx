@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import Btn from "../components/Btn.jsx";
@@ -148,6 +148,10 @@ export default function Login() {
         setError("Informe os 11 dígitos do seu CPF cadastrado na recepção.");
         return;
       }
+      if (!dataNascimento) {
+        setError("Informe sua data de nascimento para confirmar sua identidade.");
+        return;
+      }
       if (!email.trim() || password.length < 6) {
         setError("Informe seu e-mail e crie uma senha com pelo menos 6 caracteres.");
         return;
@@ -161,6 +165,7 @@ export default function Login() {
       try {
         const sessao = await ativarPrimeiroAcesso({
           cpf: cpfDigitos,
+          data_nascimento: dataNascimento,
           email,
           senha: password,
         });
@@ -210,7 +215,7 @@ export default function Login() {
     modo === "autocadastro"
       ? "Cadastre-se gratuitamente para agendar consultas e acompanhar seus atendimentos."
       : modo === "primeiro-acesso"
-        ? "Já possui cadastro feito pela recepção? Informe seu CPF e defina seu e-mail e senha."
+        ? "Já possui cadastro feito pela recepção? Confirme seu CPF e data de nascimento para ativar sua conta."
         : "Informe seu e-mail e senha. O sistema identifica automaticamente o seu perfil de acesso.";
 
   return (
@@ -304,6 +309,22 @@ export default function Login() {
                   placeholder="000.000.000-00"
                   value={cpf}
                   onChange={(e) => setCpf(formatarCpf(e.target.value))}
+                  required
+                />
+              </>
+            )}
+
+            {modo === "primeiro-acesso" && (
+              <>
+                <label className="form-label" htmlFor="data-nascimento-pa">
+                  Data de nascimento
+                </label>
+                <input
+                  id="data-nascimento-pa"
+                  className="form-input"
+                  type="date"
+                  value={dataNascimento}
+                  onChange={(e) => setDataNascimento(e.target.value)}
                   required
                 />
               </>

@@ -34,3 +34,9 @@ async def buscar_usuario_do_refresh(token: str) -> str | None:
 
 async def revogar_refresh(token: str) -> None:
     await redis_client.delete(PREFIXO_REFRESH + _impressao(token))
+
+async def revogar_todos_refresh_usuario(id_usuario: str) -> None:
+    async for chave in redis_client.scan_iter(match=PREFIXO_REFRESH + "*"):
+        valor = await redis_client.get(chave)
+        if valor == id_usuario:
+            await redis_client.delete(chave)

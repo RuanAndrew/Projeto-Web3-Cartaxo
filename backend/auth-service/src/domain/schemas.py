@@ -87,6 +87,7 @@ class AtualizarMeuPerfilIn(BaseModel):
 
 class PrimeiroAcessoIn(BaseModel):
     cpf: str = Field(pattern="^[0-9]{11}$")
+    data_nascimento: date
     email: EmailStr
     senha: str = Field(min_length=6, max_length=72)
 
