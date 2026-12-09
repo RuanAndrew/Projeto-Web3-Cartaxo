@@ -674,7 +674,28 @@ export default function Portal() {
       );
       if (resp.ok) {
         const dados = await resp.json();
-        setPrescricoes(Array.isArray(dados) ? dados : []);
+        const lista = Array.isArray(dados) ? dados : [];
+        setPrescricoes(lista);
+
+        const hoje = hojeIso();
+        const verificacoes = await Promise.all(
+          lista.map(async (item) => {
+            try {
+              const rReg = await fetchComSessao(
+                `${API_URL}/exercicios/prescricoes/${item.id}/registros`
+              );
+              if (!rReg.ok) return null;
+              const regs = await rReg.json();
+              const feitoHoje = Array.isArray(regs) && regs.some(
+                (r) => r?.realizado_em && extrairDataLocalIso(r.realizado_em) === hoje
+              );
+              return feitoHoje ? item.id : null;
+            } catch {
+              return null;
+            }
+          })
+        );
+        setPraticasHojeIds(verificacoes.filter(Boolean));
       }
     } catch {
       /* serviço indisponível */

@@ -21,6 +21,7 @@ audit_logger = logging.getLogger("agendamento.auditoria")
 StatusAgendamento = Literal[
     "agendado",
     "aguardando",
+    "em_andamento",
     "concluido",
     "cancelado",
     "nao_compareceu", "remarcado",
@@ -177,7 +178,7 @@ async def _verificar_conflito_com_lock(
 
     consulta = select(AgendamentoDB).where(
         AgendamentoDB.profissional_id == profissional_id,
-        AgendamentoDB.status.in_(["agendado", "aguardando"]),
+        AgendamentoDB.status.in_(["agendado", "aguardando", "em_andamento"]),
     )
     if ignorar_agendamento_id is not None:
         consulta = consulta.where(AgendamentoDB.id != ignorar_agendamento_id)
@@ -188,7 +189,7 @@ async def _verificar_conflito_com_lock(
     for existente in existentes:
         if ignorar_agendamento_id is not None and existente.id == ignorar_agendamento_id:
             continue
-        if existente.status not in ("agendado", "aguardando"):
+        if existente.status not in ("agendado", "aguardando", "em_andamento"):
             continue
 
         inicio_existente = existente.data_hora
@@ -300,7 +301,7 @@ async def listar_horarios_ocupados_profissional(
 ):
     consulta = select(AgendamentoDB).where(
         AgendamentoDB.profissional_id == profissional_id,
-        AgendamentoDB.status.in_(["agendado", "aguardando"]),
+        AgendamentoDB.status.in_(["agendado", "aguardando", "em_andamento"]),
     )
     resultado = await db.execute(consulta)
     registros = resultado.scalars().all()
