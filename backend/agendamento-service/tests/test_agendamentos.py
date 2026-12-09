@@ -431,3 +431,41 @@ async def test_cancelamento_automatico_data_passada_e_bloqueio_retomada(
         headers={"Authorization": f"Bearer {token_prof}"},
     )
     assert resp_excluir_passado.status_code == 400
+
+async def test_consulta_em_andamento_bloqueia_novo_agendamento(
+    client: AsyncClient, fake_db: FakeDB
+):
+    prof_id = uuid.uuid4()
+    token_atendente = gerar_token("ATENDENTE")
+    horario = datetime.now(timezone.utc) + timedelta(days=2, hours=2)
+
+    consulta_ativa = AgendamentoDB(
+        id=uuid.uuid4(),
+        paciente_id=uuid.uuid4(),
+        profissional_id=prof_id,
+        data_hora=horario,
+        duracao_minutos=30,
+        modalidade="presencial",
+        status="em_andamento",
+    )
+    fake_db.add(consulta_ativa)
+
+    resp_ocupados = await client.get(
+        f"/agendamentos/profissionais/{prof_id}/ocupados",
+        headers={"Authorization": f"Bearer {token_atendente}"},
+    )
+    assert resp_ocupados.status_code == 200
+    assert len(resp_ocupados.json()) == 1
+
+    resp_conflito = await client.post(
+        "/agendamentos",
+        json={
+            "paciente_id": str(uuid.uuid4()),
+            "profissional_id": str(prof_id),
+            "data_hora": horario.isoformat(),
+            "duracao_minutos": 30,
+            "modalidade": "presencial",
+        },
+        headers={"Authorization": f"Bearer {token_atendente}"},
+    )
+    assert resp_conflito.status_code == 409

@@ -132,3 +132,29 @@ class TestManutencaoProfissional:
         assert nomes(client.get("/profissionais", params={"nome": "ana"})) == ["Ana Lima", "Mariana Alves"]
         assert nomes(client.get("/profissionais", params={"ativo": False})) == ["Bruno Souza"]
 
+
+
+class TestSegurancaProfissionais:
+    def test_bloqueia_sem_token_e_paciente_na_escrita(self, client):
+        from src.core.security import UsuarioAutenticado, exigir_equipe_clinica, obter_usuario_atual
+        from src.main import app
+
+        # 1. Remove overrides de seguranca para testar acesso anonimo (401)
+        app.dependency_overrides.pop(obter_usuario_atual, None)
+        app.dependency_overrides.pop(exigir_equipe_clinica, None)
+
+        resp_401 = client.get("/profissionais")
+        assert resp_401.status_code == 401
+
+        # 2. Simula usuario autenticado com perfil PACIENTE (pode ler, mas recebe 403 na escrita)
+        app.dependency_overrides[obter_usuario_atual] = lambda: UsuarioAutenticado(
+            id="pac-1", perfil="PACIENTE"
+        )
+        resp_get_ok = client.get("/profissionais")
+        assert resp_get_ok.status_code == 200
+
+        resp_post_403 = client.post(
+            "/profissionais",
+            json={"nome": "Dr. Teste", "documento_registro": "CRM-9999"},
+        )
+        assert resp_post_403.status_code == 403
