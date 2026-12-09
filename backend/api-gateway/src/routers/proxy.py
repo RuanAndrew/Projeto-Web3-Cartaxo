@@ -29,6 +29,9 @@ def rotas() -> Dict[str, str]:
         "api": settings.pacientes_service_url,
         "prontuarios": settings.prontuario_service_url,
         "exercicios": settings.exercicios_service_url,
+        "profissionais": settings.profissionais_service_url,
+        "especialidades": settings.profissionais_service_url,
+        "disponibilidades": settings.profissionais_service_url,
 
     }
 

@@ -72,6 +72,8 @@ def client(SessionTeste):
             yield session
 
     app.dependency_overrides[get_db] = _get_db_teste
+    app.dependency_overrides[obter_usuario_atual] = lambda: UsuarioAutenticado(id='test-user', perfil='ADMIN')
+    app.dependency_overrides[exigir_equipe_clinica] = lambda: UsuarioAutenticado(id='test-user', perfil='ADMIN')
     # Sem "with": o lifespan (create_all no banco de desenvolvimento) não é executado.
     yield TestClient(app)
     app.dependency_overrides.clear()

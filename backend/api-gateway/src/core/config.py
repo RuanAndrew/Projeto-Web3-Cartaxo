@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     pacientes_service_url: str = "http://pacientes-service:8000"
     prontuario_service_url: str = "http://prontuario-service:8000"
     exercicios_service_url: str = "http://exercicios-service:8000"
+    profissionais_service_url: str = "http://ms-profissionais:8000"
 
     # Origens do frontend permitidas pelo navegador (separadas por vírgula).
     cors_origins: str = "http://localhost:5173"

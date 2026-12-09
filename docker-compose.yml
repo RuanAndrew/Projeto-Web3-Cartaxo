@@ -403,6 +403,7 @@ services:
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       PACIENTES_SERVICE_URL: http://pacientes-service:8000
       EXERCICIOS_SERVICE_URL: http://exercicios-service:8000
+      PROFISSIONAIS_SERVICE_URL: http://ms-profissionais:8000
     depends_on:
       exercicios-db: {condition: service_healthy}
     ports:
@@ -418,6 +419,8 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://${PROFISSIONAIS_DB_USER:-profissionais_user}:${PROFISSIONAIS_DB_PASSWORD:-profissionais_pass}@profissionais-db:5432/${PROFISSIONAIS_DB_NAME:-profissionais_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-changeme-super-secret}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
     depends_on:
       profissionais-db: {condition: service_healthy}
     ports:
@@ -441,6 +444,7 @@ services:
       DOCUMENTOS_SERVICE_URL: http://documentos-service:8000
       PRONTUARIO_SERVICE_URL: http://prontuario-service:8000
       EXERCICIOS_SERVICE_URL: http://exercicios-service:8000
+      PROFISSIONAIS_SERVICE_URL: http://ms-profissionais:8000
       CORS_ORIGINS: http://localhost:5173
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-changeme-super-secret}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
@@ -453,6 +457,7 @@ services:
       - documentos-service
       - prontuario-service
       - exercicios-service
+      - ms-profissionais
     ports:
       - "8000:8000"
     volumes:
