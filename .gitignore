@@ -224,3 +224,6 @@ node_modules/
 *.db
 
 .vscode/
+
+.env.local
+*.local
