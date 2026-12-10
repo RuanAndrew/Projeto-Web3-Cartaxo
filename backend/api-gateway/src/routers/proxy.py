@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 import uuid
 from typing import Dict
 
@@ -14,7 +14,7 @@ router = APIRouter()
 
 METODOS = ["GET", "POST", "PUT", "PATCH", "DELETE"]
 
-# Cabeçalhos que valem só para uma conexão e não podem ser repassados.
+# CabeÃ§alhos que valem sÃ³ para uma conexÃ£o e nÃ£o podem ser repassados.
 HOP_BY_HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailers", "transfer-encoding", "upgrade",
@@ -29,14 +29,17 @@ def rotas() -> Dict[str, str]:
         "api": settings.pacientes_service_url,
         "prontuarios": settings.prontuario_service_url,
         "exercicios": settings.exercicios_service_url,
+        "profissionais": settings.profissionais_service_url,
+        "especialidades": settings.profissionais_service_url,
+        "disponibilidades": settings.profissionais_service_url,
 
     }
 
-ROTAS_PUBLICAS = {("auth", "login"), ("auth", "refresh")}
+ROTAS_PUBLICAS = {("auth", "login"), ("auth", "refresh"), ("auth", "primeiro-acesso"), ("auth", "autocadastro-paciente")}
 
 def validar_token(request: Request) -> None:
-    """Barra no gateway quem não tem JWT válido. Os serviços revalidam por conta
-    própria (defesa em profundidade) e aplicam as regras de papel."""
+    """Barra no gateway quem nÃ£o tem JWT vÃ¡lido. Os serviÃ§os revalidam por conta
+    prÃ³pria (defesa em profundidade) e aplicam as regras de papel."""
     cabecalho = request.headers.get("authorization", "")
     esquema, _, token = cabecalho.partition(" ")
     desafio = {"WWW-Authenticate": "Bearer"}
@@ -45,7 +48,7 @@ def validar_token(request: Request) -> None:
     try:
         jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
     except JWTError:
-        raise HTTPException(status_code=401, detail="Token inválido ou expirado.", headers=desafio)
+        raise HTTPException(status_code=401, detail="Token invÃ¡lido ou expirado.", headers=desafio)
 
 
 @router.api_route("/{prefixo}", methods=METODOS)
@@ -53,14 +56,14 @@ def validar_token(request: Request) -> None:
 async def encaminhar(prefixo: str, request: Request, caminho: str = ""):
     destino = rotas().get(prefixo)
     if destino is None:
-        raise HTTPException(status_code=404, detail="Serviço não encontrado.")
+        raise HTTPException(status_code=404, detail="ServiÃ§o nÃ£o encontrado.")
 
     if (prefixo, caminho) not in ROTAS_PUBLICAS:
         validar_token(request)
 
     tamanho = request.headers.get("content-length", "")
     if tamanho.isdigit() and int(tamanho) > settings.tamanho_maximo_requisicao_bytes:
-        raise HTTPException(status_code=413, detail="Requisição acima do tamanho permitido.")
+        raise HTTPException(status_code=413, detail="RequisiÃ§Ã£o acima do tamanho permitido.")
 
     url = destino.rstrip("/") + request.url.path
     if request.url.query:
@@ -78,7 +81,7 @@ async def encaminhar(prefixo: str, request: Request, caminho: str = ""):
             f"{anterior}, {request.client.host}" if anterior else request.client.host
         )
 
-    # O corpo (ex.: upload de PDF) é repassado em fluxo, sem carregar tudo em memória.
+    # O corpo (ex.: upload de PDF) Ã© repassado em fluxo, sem carregar tudo em memÃ³ria.
     tem_corpo = tamanho not in ("", "0") or "transfer-encoding" in request.headers
     corpo = request.stream() if tem_corpo else None
 
@@ -88,12 +91,12 @@ async def encaminhar(prefixo: str, request: Request, caminho: str = ""):
         resposta = await cliente.send(requisicao)
     except httpx.TimeoutException:
         logger.warning("Timeout em %s %s [%s]", request.method, url, id_requisicao)
-        raise HTTPException(status_code=504, detail="O serviço demorou demais para responder.")
+        raise HTTPException(status_code=504, detail="O serviÃ§o demorou demais para responder.")
     except httpx.RequestError:
         logger.exception("Falha ao contatar %s [%s]", url, id_requisicao)
-        raise HTTPException(status_code=502, detail="Serviço indisponível.")
+        raise HTTPException(status_code=502, detail="ServiÃ§o indisponÃ­vel.")
 
-    # O CORS é responsabilidade do gateway; descarta o que o serviço tenha enviado.
+    # O CORS Ã© responsabilidade do gateway; descarta o que o serviÃ§o tenha enviado.
     ignorar = HOP_BY_HOP | {"content-length", "content-encoding"}
     cabecalhos_resposta = {
         k: v for k, v in resposta.headers.items()
@@ -105,3 +108,4 @@ async def encaminhar(prefixo: str, request: Request, caminho: str = ""):
         status_code=resposta.status_code,
         headers=cabecalhos_resposta,
     )
+

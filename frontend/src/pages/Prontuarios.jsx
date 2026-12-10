@@ -9,9 +9,15 @@ import {
 } from "../services/profissionaisApi.js";
 import {
   garantirSessaoValida,
+  lerPayload,
   obterToken,
+  obterUsuario,
   removerToken,
 } from "../utils/auth.js";
+import {
+  UUID_REGEX,
+  resolverUuidProfissional,
+} from "../utils/profissionalUuid.js";
 
 const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8000"
@@ -302,6 +308,15 @@ function SpecialtySearchCombobox({
 
 export default function Prontuarios() {
   const navigate = useNavigate();
+  const usuarioSessao = useMemo(() => obterUsuario(), []);
+  const usuarioPayload = useMemo(() => {
+    const token = obterToken();
+    return token ? lerPayload(token) : null;
+  }, []);
+  const ehMedicoLogado = useMemo(() => {
+    const perfil = String(usuarioSessao?.perfil || "").toUpperCase();
+    return perfil === "PROFISSIONAL" || perfil === "MEDICO";
+  }, [usuarioSessao]);
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -438,8 +453,26 @@ export default function Prontuarios() {
     const profMap = {};
     profissionais.forEach((prof, idx) => {
       if (prof?.id) profMap[String(prof.id).toLowerCase()] = prof;
-      if (idx === 0) {
-        profMap["119d0caf-2b76-4782-85a5-65937af47356"] = prof;
+      const uuidResolvido = resolverUuidProfissional(prof, idx, usuarioPayload);
+      if (uuidResolvido) {
+        profMap[String(uuidResolvido).toLowerCase()] = prof;
+      }
+      if (
+        usuarioPayload?.perfil === "PROFISSIONAL" &&
+        UUID_REGEX.test(String(usuarioPayload?.sub || ""))
+      ) {
+        const nomeProfNorm = normalizarTexto(prof?.nome || "");
+        const nomeSessaoNorm = normalizarTexto(
+          usuarioSessao?.nome === "Profissional de Teste"
+            ? "Ana"
+            : usuarioSessao?.nome || ""
+        );
+        if (
+          String(prof?.id || "").toLowerCase() === String(usuarioPayload.sub).toLowerCase() ||
+          (nomeProfNorm && nomeSessaoNorm && nomeProfNorm === nomeSessaoNorm)
+        ) {
+          profMap[String(usuarioPayload.sub).toLowerCase()] = prof;
+        }
       }
     });
 
@@ -450,9 +483,19 @@ export default function Prontuarios() {
         new Date(a.data_hora || 0).getTime()
     );
 
+    const aliasPorPacienteId = {};
+    for (const pac of rawPatients) {
+      const pId = String(pac?.id || "").trim().toLowerCase();
+      const uId = String(pac?.user_account_id || "").trim().toLowerCase();
+      if (pId && uId) {
+        aliasPorPacienteId[pId] = uId;
+        aliasPorPacienteId[uId] = pId;
+      }
+    }
+
     for (const apt of ordenados) {
-      const pid = String(apt?.paciente_id || "").toLowerCase();
-      if (!pid || mapa[pid]) continue;
+      const rawPid = String(apt?.paciente_id || "").trim().toLowerCase();
+      if (!rawPid) continue;
       const prof =
         profMap[String(apt?.profissional_id || "").toLowerCase()] ||
         profissionais[0] ||
@@ -460,33 +503,119 @@ export default function Prontuarios() {
       const especialidade =
         prof?.especialidades?.[0]?.nome || "Fonoaudiologia";
 
-      mapa[pid] = {
+      const info = {
         specialty: especialidade,
         modality:
           apt.modalidade === "teleconsulta" ? "Teleconsulta" : "Presencial",
         lastVisit: formatDateShort(apt.data_hora),
         doctorName: prof?.nome || "Ana",
       };
+
+      const chaves = [rawPid, aliasPorPacienteId[rawPid]].filter(Boolean);
+      for (const chave of chaves) {
+        if (!mapa[chave]) {
+          mapa[chave] = info;
+        }
+      }
     }
 
     return mapa;
-  }, [appointments, profissionais]);
+  }, [appointments, profissionais, rawPatients, usuarioPayload, usuarioSessao]);
+
+  const meuProfissionalCadastro = useMemo(() => {
+    if (!ehMedicoLogado) return null;
+    const emailLogado = String(usuarioSessao?.email || "").trim().toLowerCase();
+    const subLogado = String(usuarioPayload?.sub || "").trim().toLowerCase();
+    const nomeBruto =
+      usuarioSessao?.nome === "Profissional de Teste"
+        ? "Ana"
+        : usuarioSessao?.nome || "";
+    const nomeLogado = normalizarTexto(nomeBruto);
+
+    return (
+      profissionais.find(
+        (p) =>
+          (subLogado && String(p?.id || "").toLowerCase() === subLogado) ||
+          (emailLogado &&
+            String(p?.email || "").trim().toLowerCase() === emailLogado) ||
+          (nomeLogado && normalizarTexto(p?.nome) === nomeLogado)
+      ) || null
+    );
+  }, [ehMedicoLogado, profissionais, usuarioSessao, usuarioPayload]);
+
+  const meusPacientesIds = useMemo(() => {
+    if (!ehMedicoLogado) return null;
+    const ids = new Set();
+    const meusProfIds = new Set();
+    const meuSub = String(usuarioPayload?.sub || "").trim().toLowerCase();
+    const meuId = String(meuProfissionalCadastro?.id || "").trim().toLowerCase();
+    if (meuSub) meusProfIds.add(meuSub);
+    if (meuId) meusProfIds.add(meuId);
+    if (meuProfissionalCadastro) {
+      const uuidCad = String(
+        resolverUuidProfissional(meuProfissionalCadastro, 0, usuarioPayload) || ""
+      )
+        .trim()
+        .toLowerCase();
+      if (uuidCad) meusProfIds.add(uuidCad);
+    }
+
+    for (const apt of appointments) {
+      const profId = String(apt?.profissional_id || "").trim().toLowerCase();
+      if (profId && meusProfIds.has(profId)) {
+        if (apt?.paciente_id) ids.add(String(apt.paciente_id).toLowerCase());
+      }
+    }
+    return ids;
+  }, [ehMedicoLogado, appointments, usuarioPayload, meuProfissionalCadastro]);
 
   // Unifica pacientes reais do backend com os registros clínicos vinculados
   const allPatients = useMemo(() => {
     const resultado = [];
     const nomesVistos = new Set();
+    const meuNomeNorm = normalizarTexto(
+      meuProfissionalCadastro?.nome ||
+        (usuarioSessao?.nome === "Profissional de Teste"
+          ? "Ana"
+          : usuarioSessao?.nome || "")
+    );
 
     rawPatients.forEach((pac, index) => {
       const idStr = String(pac.id);
+      const idLower = idStr.toLowerCase();
+      const userAccountIdLower = String(pac.user_account_id || "")
+        .trim()
+        .toLowerCase();
       const nome = String(pac.nome_completo || pac.nome || "").trim();
       if (!nome) return;
-      nomesVistos.add(normalizarTexto(nome));
 
-      const agInfo = ultimoAgendamentoPorPaciente[idStr.toLowerCase()];
+      const agInfo =
+        ultimoAgendamentoPorPaciente[idLower] ||
+        (userAccountIdLower
+          ? ultimoAgendamentoPorPaciente[userAccountIdLower]
+          : null);
       const fallbackMatch = FALLBACK_PATIENTS.find(
         (fp) => normalizarTexto(fp.name) === normalizarTexto(nome)
       );
+
+      const doctorName =
+        agInfo?.doctorName ||
+        fallbackMatch?.doctorName ||
+        profissionais[0]?.nome ||
+        "Ana";
+
+      if (ehMedicoLogado) {
+        const vinculadoPorAgenda =
+          Boolean(meusPacientesIds?.has(idLower)) ||
+          Boolean(
+            userAccountIdLower && meusPacientesIds?.has(userAccountIdLower)
+          );
+        const vinculadoPorNome =
+          meuNomeNorm && normalizarTexto(doctorName).includes(meuNomeNorm);
+        if (!vinculadoPorAgenda && !vinculadoPorNome) return;
+      }
+
+      nomesVistos.add(normalizarTexto(nome));
 
       resultado.push({
         id: idStr,
@@ -505,15 +634,16 @@ export default function Prontuarios() {
           agInfo?.lastVisit ||
           fallbackMatch?.lastVisit ||
           formatDateShort(pac.updated_at || pac.created_at),
-        doctorName:
-          agInfo?.doctorName ||
-          fallbackMatch?.doctorName ||
-          profissionais[0]?.nome ||
-          "Ana",
+        doctorName,
       });
     });
 
     for (const fp of FALLBACK_PATIENTS) {
+      if (ehMedicoLogado) {
+        const meuPacienteFallback =
+          meuNomeNorm && normalizarTexto(fp.doctorName).includes(meuNomeNorm);
+        if (!meuPacienteFallback) continue;
+      }
       if (!nomesVistos.has(normalizarTexto(fp.name))) {
         resultado.push(fp);
       }
@@ -530,6 +660,10 @@ export default function Prontuarios() {
     ultimoAgendamentoPorPaciente,
     especialidadesCatalogo,
     profissionais,
+    ehMedicoLogado,
+    meuProfissionalCadastro,
+    usuarioSessao,
+    meusPacientesIds,
   ]);
 
   // Lista completa de especialidades (catálogo + encontradas nos pacientes)

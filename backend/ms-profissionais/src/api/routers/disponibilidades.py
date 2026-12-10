@@ -1,3 +1,4 @@
+from src.core.security import exigir_equipe_clinica, obter_usuario_atual
 from collections.abc import Iterable
 from datetime import date
 
@@ -104,7 +105,7 @@ def substituir_disponibilidades(
 # Busca de horários disponíveis (UC08)
 # Declarada antes de /disponibilidades/{id} por clareza de roteamento.
 # --------------------------------------------------------------------------- #
-@router.get("/disponibilidades/busca", response_model=list[HorarioDisponivel])
+@router.get(dependencies=[Depends(obter_usuario_atual)], path="/disponibilidades/busca", response_model=list[HorarioDisponivel])
 def buscar_horarios(
     profissional_id: int | None = None,
     especialidade_id: int | None = None,
@@ -159,7 +160,7 @@ def buscar_horarios(
     ]
 
 
-@router.put("/disponibilidades/{disponibilidade_id}", response_model=DisponibilidadeRead)
+@router.put(dependencies=[Depends(exigir_equipe_clinica)], path="/disponibilidades/{disponibilidade_id}", response_model=DisponibilidadeRead)
 def atualizar_disponibilidade(
     disponibilidade_id: int, dados: DisponibilidadeUpdate, db: Session = Depends(get_db)
 ):
@@ -172,7 +173,7 @@ def atualizar_disponibilidade(
     return disponibilidade
 
 
-@router.delete("/disponibilidades/{disponibilidade_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(dependencies=[Depends(exigir_equipe_clinica)], path="/disponibilidades/{disponibilidade_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remover_disponibilidade(disponibilidade_id: int, db: Session = Depends(get_db)):
     disponibilidade = get_or_404(db, Disponibilidade, disponibilidade_id, "Disponibilidade")
     db.delete(disponibilidade)

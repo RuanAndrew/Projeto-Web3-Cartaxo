@@ -1,19 +1,34 @@
-const API_URL =
-  import.meta.env.VITE_PROFISSIONAIS_API_URL || "http://localhost:8006";
+import { API_URL as GATEWAY_URL } from "../config/env.js";
+import { garantirSessaoValida, obterToken, removerToken } from "../utils/auth.js";
+
+const API_URL = (
+  import.meta.env.VITE_PROFISSIONAIS_API_URL || GATEWAY_URL
+).replace(/\/$/, "");
 
 async function request(path, options = {}) {
   const { body, headers, ...rest } = options;
 
+  let token = obterToken() || (await garantirSessaoValida());
+  const montarOpcoes = (tk) => ({
+    ...rest,
+    headers: {
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(tk ? { Authorization: `Bearer ${tk}` } : {}),
+      ...headers,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
   let response;
   try {
-    response = await fetch(`${API_URL}${path}`, {
-      ...rest,
-      headers: {
-        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...headers,
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+    response = await fetch(`${API_URL}${path}`, montarOpcoes(token));
+    if (response.status === 401) {
+      removerToken();
+      token = await garantirSessaoValida();
+      if (token) {
+        response = await fetch(`${API_URL}${path}`, montarOpcoes(token));
+      }
+    }
   } catch {
     throw new Error(
       `Não foi possível conectar ao ms-profissionais em ${API_URL}. Verifique se o container está rodando.`
@@ -140,6 +155,7 @@ export const criarProfissional = (dados) =>
   request("/profissionais", { method: "POST", body: dados });
 export const atualizarProfissional = (id, dados) =>
   request(`/profissionais/${id}`, { method: "PUT", body: dados });
+export const atualizarContatoProfissional = (id, dados) => request(`/profissionais/${id}`, { method: "PATCH", body: dados });
 export const alterarStatusProfissional = (id, ativo) =>
   request(`/profissionais/${id}`, { method: "PATCH", body: { ativo } });
 export const removerProfissional = (id) =>

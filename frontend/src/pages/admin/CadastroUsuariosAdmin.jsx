@@ -162,7 +162,7 @@ export default function CadastroUsuariosAdmin() {
       perfilAtivo === "PROFISSIONAL" &&
       !form.documento_registro.trim()
     ) {
-      setErro("Informe o registro profissional do médico (ex.: CRM-123456).");
+      setErro("Informe o registro profissional (ex.: CRM-123456, CRFa-12345, CRP-12345).");
       return;
     }
 
@@ -182,7 +182,7 @@ export default function CadastroUsuariosAdmin() {
         try {
           const novoProf = await criarProfissional({
             nome: nomeLimpo,
-            email: emailLimpo,
+            email_contato: emailLimpo,
             documento_registro: form.documento_registro.trim(),
             ativo: true,
           });
@@ -383,7 +383,7 @@ export default function CadastroUsuariosAdmin() {
                 />
               </label>
 
-              <div className="patient-field">
+              <div className="patient-field patient-span-2">
                 <div className="admin-password-label-row">
                   <span>
                     Criar senha de acesso <abbr title="Obrigatório">*</abbr>
@@ -418,7 +418,7 @@ export default function CadastroUsuariosAdmin() {
                 </div>
               </div>
 
-              <label className="patient-field">
+              <label className="patient-field patient-span-2">
                 <span>
                   Confirmar senha <abbr title="Obrigatório">*</abbr>
                 </span>
@@ -442,7 +442,7 @@ export default function CadastroUsuariosAdmin() {
             <div className="patient-form-section">
               <div className="patient-form-section-title">
                 <span className="patient-section-num">2</span>
-                <strong>Dados clínicos do Médico</strong>
+                <strong>Dados clínicos do Profissional</strong>
               </div>
 
               <div className="patient-grid patient-grid-contact">

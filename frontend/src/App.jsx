@@ -8,7 +8,9 @@ import {
 } from "react-router-dom";
 
 import { Pacientes, PatientProfile } from "./pages/Pacientes.jsx";
+import PerfilConta from "./pages/PerfilConta.jsx";
 import { ToastProvider } from "./components/ToastProvider.jsx";
+import ChatOrientaSaude from "./components/ChatOrientaSaude.jsx";
 import { API_URL } from "./config/env.js";
 import {
   lerPayload,
@@ -128,6 +130,21 @@ function RotaProtegida({ perfisPermitidos, children }) {
   return children;
 }
 
+function ChatOrientaSaudeProtegido() {
+  const location = useLocation();
+  if (location.pathname === "/") return null;
+
+  const token = obterToken();
+  const payload = token ? lerPayload(token) : null;
+  const perfilAtual = payload?.perfil ? String(payload.perfil).toUpperCase() : null;
+
+  if (!token || !["PACIENTE", "ATENDENTE"].includes(perfilAtual)) {
+    return null;
+  }
+
+  return <ChatOrientaSaude />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -156,28 +173,6 @@ export default function App() {
               path="usuarios"
               element={<ListaUsuariosAdmin />}
             />
-          </Route>
-
-          {/* CENTRAL DE RECEPÇÃO (EXCLUSIVO PARA PERFIL ATENDENTE AUTENTICADO) */}
-          <Route
-            path="/recepcao"
-            element={
-              <RotaProtegida perfisPermitidos={["ATENDENTE"]}>
-                <ReceptionLayout />
-              </RotaProtegida>
-            }
-          >
-            <Route
-              index
-              element={<Navigate to="/recepcao/agenda" replace />}
-            />
-            <Route path="agenda" element={<AgendaConfigAdmin />} />
-            <Route
-              path="agenda/calendario"
-              element={<AgendaCalendarioAdmin />}
-            />
-            <Route path="/exercicios" element={<ExerciciosMedico />} />
-
             <Route
               path="profissionais"
               element={<ProfissionaisAdmin />}
@@ -186,6 +181,22 @@ export default function App() {
               path="especialidades"
               element={<EspecialidadesAdmin />}
             />
+          </Route>
+
+{/* CENTRAL DE RECEPÇÃO (EXCLUSIVO PARA PERFIL ATENDENTE AUTENTICADO) */}
+          <Route
+            path="/recepcao"
+            element={
+              <RotaProtegida perfisPermitidos={["ATENDENTE"]}>
+                <ReceptionLayout />
+              </RotaProtegida>
+            }
+        >
+            <Route index element={<Navigate to="/recepcao/agenda" replace />} />
+            <Route path="agenda" element={<AgendaConfigAdmin />} />
+            <Route path="agenda/calendario" element={<AgendaCalendarioAdmin />} />
+            <Route path="pacientes" element={<Pacientes />} />
+            <Route path="perfil" element={<PerfilConta />} />
           </Route>
 
           {/* REDIRECIONAMENTOS DE COMPATIBILIDADE */}
@@ -201,16 +212,9 @@ export default function App() {
             path="/admin/pacientes"
             element={<Navigate to="/recepcao/pacientes" replace />}
           />
-          <Route
-            path="/admin/profissionais"
-            element={<Navigate to="/recepcao/profissionais" replace />}
-          />
-          <Route
-            path="/admin/especialidades"
-            element={<Navigate to="/recepcao/especialidades" replace />}
-          />
 
-          {/* ÁREA MÉDICA (EXCLUSIVO PARA PERFIL PROFISSIONAL AUTENTICADO) */}
+
+{/* ÁREA MÉDICA (EXCLUSIVO PARA PERFIL PROFISSIONAL AUTENTICADO) */}
           <Route
             element={
               <RotaProtegida perfisPermitidos={["PROFISSIONAL"]}>
@@ -221,15 +225,10 @@ export default function App() {
             <Route path="/agenda" element={<Agenda />} />
             <Route path="/historico" element={<HistoricoAgenda />} />
             <Route path="/agenda/historico" element={<HistoricoAgenda />} />
-            <Route
-              path="/prontuarios"
-              element={<Prontuarios />}
-            />
-            <Route
-              path="/prontuario/:id"
-              element={<Prontuario />}
-            />
+            <Route path="/prontuarios" element={<Prontuarios />} />
+            <Route path="/prontuario/:id" element={<Prontuario />} />
             <Route path="/exercicios" element={<ExerciciosMedico />} />
+            <Route path="/medico/perfil" element={<PerfilConta />} />
           </Route>
 
           <Route
@@ -256,6 +255,7 @@ export default function App() {
             element={<Navigate to="/" replace />}
           />
         </Routes>
+        <ChatOrientaSaudeProtegido />
       </ToastProvider>
     </BrowserRouter>
   );

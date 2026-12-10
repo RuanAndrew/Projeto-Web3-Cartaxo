@@ -7,3 +7,5 @@ DATABASE_URL: str = os.getenv(
     "postgresql+psycopg://profissionais_user:profissionais_pass@localhost:5438/profissionais_db",
 )
 
+JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "changeme-super-secret")
+JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")

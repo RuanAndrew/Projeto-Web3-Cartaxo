@@ -29,37 +29,10 @@ const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-const PROFISSIONAL_UUID_PADRAO = "119d0caf-2b76-4782-85a5-65937af47356";
-
-const NOMES_MESES = [
-  "Janeiro",
-  "Fevereiro",
-  "Março",
-  "Abril",
-  "Maio",
-  "Junho",
-  "Julho",
-  "Agosto",
-  "Setembro",
-  "Outubro",
-  "Novembro",
-  "Dezembro",
-];
-
-const CABECALHO_SEMANA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
-
-function resolverUuidProfissional(prof, index = 0) {
-  const idStr = String(prof?.id || "").trim();
-  if (UUID_REGEX.test(idStr)) return idStr;
-  if (index === 0) return PROFISSIONAL_UUID_PADRAO;
-  const sufixo =
-    idStr.replace(/\D/g, "").padStart(12, "0").slice(-12) ||
-    String(index + 1).padStart(12, "0");
-  return `00000000-0000-4000-8000-${sufixo}`;
-}
+import {
+  PROFISSIONAL_UUID_PADRAO,
+  resolverUuidProfissional,
+} from "../../utils/profissionalUuid.js";
 
 function obterNomePaciente(pac) {
   return String(pac?.nome_completo || pac?.nome || "").trim();
@@ -216,11 +189,18 @@ export default function AgendaCalendarioAdmin() {
   }, []);
 
   useEffect(() => {
-    Promise.all([listarProfissionais(), carregarDadosClinica()])
-      .then(([profs]) => {
+    Promise.all([
+      listarProfissionais(),
+      carregarDadosClinica(),
+      fetchComSessao(`${API_URL}/auth/usuarios?perfil=PROFISSIONAL`)
+        .then(async (r) => (r.ok ? await r.json() : []))
+        .catch(() => []),
+    ])
+      .then(([profs, , usuariosAuthRaw]) => {
+        const usuariosAuth = Array.isArray(usuariosAuthRaw) ? usuariosAuthRaw : [];
         const lista = (Array.isArray(profs) ? profs : []).map((p, idx) => ({
           ...p,
-          uuid: resolverUuidProfissional(p, idx),
+          uuid: resolverUuidProfissional(p, idx, null, usuariosAuth),
         }));
         setProfissionais(lista);
         if (!profissionalId && lista.length > 0) {

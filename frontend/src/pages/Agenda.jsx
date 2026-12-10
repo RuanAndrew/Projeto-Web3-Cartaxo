@@ -17,9 +17,6 @@ const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 async function fetchComSessao(url, options = {}) {
   let token = obterToken() || (await garantirSessaoValida());
   const montarHeaders = (t) => ({
@@ -63,23 +60,11 @@ const initialFormData = {
   link_teleconsulta: "",
 };
 
-const PROFISSIONAL_UUID_PADRAO = "119d0caf-2b76-4782-85a5-65937af47356";
-
-function resolverUuidProfissional(prof, index = 0, usuarioAtual = null) {
-  const idStr = String(prof?.id || "").trim();
-  if (UUID_REGEX.test(idStr)) return idStr;
-  if (index === 0) {
-    if (
-      usuarioAtual?.perfil === "PROFISSIONAL" &&
-      UUID_REGEX.test(String(usuarioAtual?.sub || ""))
-    ) {
-      return String(usuarioAtual.sub);
-    }
-    return PROFISSIONAL_UUID_PADRAO;
-  }
-  const sufixo = idStr.replace(/\D/g, "").padStart(12, "0").slice(-12) || String(index + 1).padStart(12, "0");
-  return `00000000-0000-4000-8000-${sufixo}`;
-}
+import {
+  PROFISSIONAL_UUID_PADRAO,
+  UUID_REGEX,
+  resolverUuidProfissional,
+} from "../utils/profissionalUuid.js";
 
 function obterNomePaciente(paciente) {
   return String(paciente?.nome_completo || paciente?.nome || "").trim();
@@ -445,6 +430,7 @@ function getAppointmentStatus(status) {
       label: "Em espera",
       key: "waiting",
     },
+    remarcado: { label: "Remarcada", key: "rescheduled" },
   };
 
   return (
@@ -455,6 +441,39 @@ function getAppointmentStatus(status) {
   );
 }
 
+const NOMES_MESES_AGENDA = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const DIAS_SEMANA_CURTOS = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+const SLOTS_PADRAO_AGENDA = ["08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30"];
+function formatarIsoLocal(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+function CalendarioMensalAgenda({ selectedDate, onSelectDate, diasComConsulta = new Set(), bloquearPassado = false }) {
+  const hojeIso = formatarIsoLocal(new Date());
+  const base = selectedDate ? new Date(`${selectedDate}T12:00:00`) : new Date();
+  const [mesRef, setMesRef] = useState(() => new Date(base.getFullYear(), base.getMonth(), 1));
+  const ano = mesRef.getFullYear(), mes = mesRef.getMonth();
+  const prim = new Date(ano, mes, 1).getDay(), tot = new Date(ano, mes + 1, 0).getDate();
+  const cel = [];
+  for (let i = 0; i < prim; i++) cel.push(null);
+  for (let d = 1; d <= tot; d++) cel.push(new Date(ano, mes, d));
+  return (
+    <div style={{ border: "1px solid #e2e8f0", borderRadius: "12px", padding: "12px", background: "#fff" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" }}>
+        <button type="button" onClick={() => setMesRef(new Date(ano, mes - 1, 1))} style={{ border: "1px solid #cbd5e1", background: "#f8fafc", borderRadius: "8px", padding: "4px 10px", cursor: "pointer", fontWeight: 700 }}>‹</button>
+        <strong style={{ fontSize: "0.92rem", color: "#0f172a" }}>{NOMES_MESES_AGENDA[mes]} {ano}</strong>
+        <button type="button" onClick={() => setMesRef(new Date(ano, mes + 1, 1))} style={{ border: "1px solid #cbd5e1", background: "#f8fafc", borderRadius: "8px", padding: "4px 10px", cursor: "pointer", fontWeight: 700 }}>›</button>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "4px", textAlign: "center", fontSize: "0.72rem", fontWeight: 700, color: "#64748b", marginBottom: "6px" }}>
+        {DIAS_SEMANA_CURTOS.map((d) => <span key={d}>{d}</span>)}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "4px" }}>
+        {cel.map((dt, idx) => {
+          if (!dt) return <span key={`e-${idx}`} />;
+          const iso = formatarIsoLocal(dt), sel = iso === selectedDate, hj = iso === hojeIso, tem = diasComConsulta.has(iso), dis = bloquearPassado && iso < hojeIso;
+          return <button key={iso} type="button" disabled={dis} onClick={() => onSelectDate(iso)} style={{ padding: "7px 0", borderRadius: "8px", border: sel ? "1px solid #2563eb" : hj ? "1px solid #93c5fd" : "1px solid transparent", background: sel ? "#2563eb" : hj ? "#eff6ff" : "transparent", color: dis ? "#cbd5e1" : sel ? "#fff" : "#1e293b", fontWeight: sel || hj ? 700 : 500, fontSize: "0.82rem", cursor: dis ? "not-allowed" : "pointer" }}>{dt.getDate()}{tem && <span style={{ display: "block", width: "5px", height: "5px", borderRadius: "50%", margin: "2px auto 0", background: sel ? "#fff" : "#2563eb" }} />}</button>;
+        })}
+      </div>
+    </div>
+  );
+}
 export default function Agenda() {
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -463,6 +482,7 @@ export default function Agenda() {
   const [pacientesMap, setPacientesMap] = useState({});
   const [pacientesLista, setPacientesLista] = useState([]);
   const [profissionaisLista, setProfissionaisLista] = useState([]);
+  const [usuariosProfissionaisAuth, setUsuariosProfissionaisAuth] = useState([]);
   const [buscaPacienteForm, setBuscaPacienteForm] = useState("");
   const [buscandoPacientesServer, setBuscandoPacientesServer] = useState(false);
   const [buscaProfissionalForm, setBuscaProfissionalForm] = useState("");
@@ -479,6 +499,8 @@ export default function Agenda() {
   const [linkDraft, setLinkDraft] = useState("");
   const [avisoExpirados, setAvisoExpirados] = useState("");
   const [formData, setFormData] = useState(initialFormData);
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => formatarIsoLocal(new Date()));
+  const [horariosOcupadosForm, setHorariosOcupadosForm] = useState([]);
 
   const usuarioAtual = useMemo(() => {
     const token = obterToken();
@@ -486,6 +508,10 @@ export default function Agenda() {
   }, []);
 
   const usuarioSessao = useMemo(() => obterUsuario(), []);
+  const ehMedico = useMemo(() => {
+  const perfil = String(usuarioSessao?.perfil || "").toUpperCase();
+  return perfil === "PROFISSIONAL" || perfil === "MEDICO";
+}, [usuarioSessao]);
 
   // Identifica o próprio médico logado para que ele só agende consultas para si mesmo
   const meuProfissionalUuid = useMemo(() => {
@@ -559,10 +585,25 @@ export default function Agenda() {
 
     try {
       const dadosProf = await listarProfissionais({ ativo: true });
+      let usuariosAuth = [];
+      try {
+        const respAuth = await fetchComSessao(
+          `${API_URL}/auth/usuarios?perfil=PROFISSIONAL`
+        );
+        if (respAuth.ok) {
+          const dadosAuth = await respAuth.json();
+          if (Array.isArray(dadosAuth)) {
+            usuariosAuth = dadosAuth;
+            setUsuariosProfissionaisAuth(dadosAuth);
+          }
+        }
+      } catch {
+        /* fallback se auth-service nao retornar lista para o perfil */
+      }
       const listaProf = (Array.isArray(dadosProf) ? dadosProf : []).map(
         (prof, idx) => ({
           ...prof,
-          uuid: resolverUuidProfissional(prof, idx, usuarioAtual),
+          uuid: resolverUuidProfissional(prof, idx, usuarioAtual, usuariosAuth),
         })
       );
       setProfissionaisLista(listaProf);
@@ -752,11 +793,7 @@ export default function Agenda() {
               if (!jaExiste) {
                 existentes.push({
                   ...prof,
-                  uuid: resolverUuidProfissional(
-                    prof,
-                    existentes.length,
-                    usuarioAtual
-                  ),
+                  uuid: resolverUuidProfissional(prof, existentes.length, usuarioAtual, usuariosProfissionaisAuth),
                 });
               }
             }
@@ -950,10 +987,36 @@ export default function Agenda() {
     nomeMedicoLogado,
   ]);
 
-  // Na tela principal de Agenda, exibimos SOMENTE os pacientes agendados para o dia atual (hoje)
-  const todayAppointments = useMemo(() => {
-    return enrichedAppointments.filter((apt) => apt.ehHoje);
+  useEffect(() => {
+    if (!showForm || !formData.data || !meuProfissionalUuid) { setHorariosOcupadosForm([]); return; }
+    let ativo = true;
+    fetchComSessao(`${API_URL}/agendamentos/profissionais/${meuProfissionalUuid}/ocupados?data=${formData.data}`)
+      .then(async (r) => { if (ativo && r.ok) { const d = await r.json(); if (Array.isArray(d)) setHorariosOcupadosForm(d); } }).catch(() => {});
+    return () => { ativo = false; };
+  }, [showForm, formData.data, meuProfissionalUuid]);
+
+  const horariosDisponiveisForm = useMemo(() => {
+    if (!formData.data) return [];
+    const agora = new Date(), dur = Number(formData.duracao_minutos || 30);
+    return SLOTS_PADRAO_AGENDA.map((slot) => {
+      const ini = new Date(`${formData.data}T${slot}:00`), fim = new Date(ini.getTime() + dur * 60000);
+      const ocApi = horariosOcupadosForm.some((o) => { const a = new Date(o.data_hora), b = new Date(a.getTime() + Number(o.duracao_minutos || 30) * 60000); return ini < b && fim > a; });
+      const ocLoc = appointments.some((o) => (o.status === "agendado" || o.status === "aguardando") && String(o.profissional_id || "").toLowerCase() === meuProfissionalUuid.toLowerCase() && (() => { const a = new Date(o.data_hora), b = new Date(a.getTime() + Number(o.duracao_minutos || 30) * 60000); return ini < b && fim > a; })());
+      return { horario: slot, disponivel: ini > agora && !ocApi && !ocLoc };
+    });
+  }, [formData.data, formData.duracao_minutos, horariosOcupadosForm, appointments, meuProfissionalUuid]);
+
+  const diasComConsultaNoCalendario = useMemo(() => {
+    const set = new Set();
+    for (const apt of enrichedAppointments) {
+      if (apt.status === "remarcado" || !apt.data_hora) continue;
+      const dt = new Date(apt.data_hora);
+      if (!Number.isNaN(dt.getTime())) set.add(formatarIsoLocal(dt));
+    }
+    return set;
   }, [enrichedAppointments]);
+
+  const todayAppointments = useMemo(() => enrichedAppointments.filter((apt) => apt.data_hora && !Number.isNaN(new Date(apt.data_hora).getTime()) && formatarIsoLocal(new Date(apt.data_hora)) === selectedCalendarDate), [enrichedAppointments, selectedCalendarDate]);
 
   const otherDaysCounts = useMemo(() => {
     let past = 0;
@@ -988,7 +1051,8 @@ export default function Agenda() {
           filter === "Todas" ||
           (filter === "Pendentes" && isPending) ||
           (filter === "Concluídas" && statusInfo.key === "completed") ||
-          (filter === "Canceladas" && isCancelledOrNoShow);
+          (filter === "Canceladas" && isCancelledOrNoShow) ||
+          (filter === "Remarcadas" && statusInfo.key === "rescheduled");
 
         return matchesSearch && matchesFilter;
       })
@@ -1004,9 +1068,11 @@ export default function Agenda() {
     let pending = 0;
     let completed = 0;
     let cancelled = 0;
+    let rescheduled = 0;
 
     for (const apt of todayAppointments) {
       if (apt.statusInfo.key === "completed") completed += 1;
+      else if (apt.statusInfo.key === "rescheduled") rescheduled += 1;
       else if (
         apt.statusInfo.key === "cancelled" ||
         apt.statusInfo.key === "noshow"
@@ -1455,6 +1521,13 @@ export default function Agenda() {
           </Btn>
         </section>
 
+        <section className="card doctor-day-panel" style={{ marginBottom: "16px" }}>
+          <header className="doctor-day-panel-head" style={{ marginBottom: "10px" }}>
+            <div><span className="doctor-day-eyebrow">NAVEGAÇÃO POR DATA</span><h2 className="card-title">Calendário mensal</h2></div>
+            {selectedCalendarDate !== formatarIsoLocal(new Date()) && <button type="button" className="btn btn-sm btn-outline" onClick={() => setSelectedCalendarDate(formatarIsoLocal(new Date()))}>Hoje</button>}
+          </header>
+          <CalendarioMensalAgenda selectedDate={selectedCalendarDate} onSelectDate={setSelectedCalendarDate} diasComConsulta={diasComConsultaNoCalendario} />
+        </section>
         <section className="card doctor-day-panel">
           <header className="doctor-day-panel-head">
             <div>
@@ -1541,6 +1614,31 @@ export default function Agenda() {
               <span className="doctor-kpi-number">
                 {String(stats.cancelled).padStart(2, "0")}
               </span>
+                        </button>
+
+            <button
+              type="button"
+              className={`doctor-kpi-item ${
+                filter === "Remarcadas" ? "doctor-kpi-item-selected" : ""
+              }`}
+              onClick={() =>
+                setFilter(filter === "Remarcadas" ? "Todas" : "Remarcadas")
+              }
+            >
+              <span
+                className="doctor-kpi-icon"
+                aria-hidden="true"
+                style={{ background: "#fef3c7", color: "#b45309" }}
+              >
+                ↻
+              </span>
+              <div className="doctor-kpi-copy">
+                <strong>Remarcados</strong>
+                <small>Consultas reagendadas</small>
+              </div>
+              <span className="doctor-kpi-number" style={{ color: "#b45309" }}>
+                {String(stats.rescheduled || 0).padStart(2, "0")}
+              </span>
             </button>
           </div>
 
@@ -1621,28 +1719,21 @@ export default function Agenda() {
                   </select>
                 </label>
 
-                <label className="patient-field">
-                  <span>Data</span>
-                  <input
-                    type="date"
-                    name="data"
-                    value={formData.data}
-                    onChange={handleFormChange}
-                    required
-                  />
-                </label>
-
-                <label className="patient-field">
-                  <span>Horário</span>
-                  <input
-                    type="time"
-                    name="horario"
-                    value={formData.horario}
-                    onChange={handleFormChange}
-                    required
-                  />
-                </label>
-
+                <div className="patient-field" style={{ gridColumn: "1 / -1" }}>
+                  <span>Data e horário disponíveis</span>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px", marginTop: "6px" }}>
+                    <CalendarioMensalAgenda selectedDate={formData.data} onSelectDate={(d) => setFormData((curr) => ({ ...curr, data: d, horario: "" }))} diasComConsulta={diasComConsultaNoCalendario} bloquearPassado={true} />
+                    <div style={{ border: "1px solid #e2e8f0", borderRadius: "12px", padding: "12px", background: "#f8fafc" }}>
+                      <strong style={{ display: "block", fontSize: "0.85rem", color: "#334155", marginBottom: "8px" }}>{formData.data ? `Horários em ${formData.data.split("-").reverse().join("/")}` : "Selecione uma data"}</strong>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "6px" }}>
+                        {horariosDisponiveisForm.map((slot) => {
+                          const sel = formData.horario === slot.horario;
+                          return <button key={slot.horario} type="button" disabled={!slot.disponivel} onClick={() => setFormData((curr) => ({ ...curr, horario: slot.horario }))} style={{ padding: "7px 4px", borderRadius: "8px", border: sel ? "1px solid #2563eb" : "1px solid #cbd5e1", background: !slot.disponivel ? "#e2e8f0" : sel ? "#2563eb" : "#fff", color: !slot.disponivel ? "#94a3b8" : sel ? "#fff" : "#1e293b", fontWeight: sel ? 700 : 500, fontSize: "0.82rem", textDecoration: !slot.disponivel ? "line-through" : "none", cursor: !slot.disponivel ? "not-allowed" : "pointer" }}>{slot.horario}</button>;
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
                 <label className="patient-field">
                   <span>Duração</span>
                   <select
@@ -1660,11 +1751,11 @@ export default function Agenda() {
 
                 {formData.modalidade === "teleconsulta" && (
                   <label className="patient-field" style={{ gridColumn: "1 / -1" }}>
-                    <span>Link da sala virtual (Google Meet / videoconferência — opcional agora)</span>
+                    <span>Link da sala virtual (Jitsi Meet — gerado automaticamente se ficar em branco)</span>
                     <input
                       type="url"
                       name="link_teleconsulta"
-                      placeholder="https://meet.google.com/xxx-xxxx-xxx"
+                      placeholder="Gerado automaticamente (https://meet.jit.si/clinica-cartaxo-...)"
                       value={formData.link_teleconsulta}
                       onChange={handleFormChange}
                     />
@@ -1697,7 +1788,7 @@ export default function Agenda() {
           <header className="doctor-schedule-board-header">
             <div className="doctor-schedule-title-row">
               <div>
-                <h2 className="card-title">Programação de Hoje</h2>
+                <h2 className="card-title">{selectedCalendarDate === formatarIsoLocal(new Date()) ? "Programação de Hoje" : `Programação de ${selectedCalendarDate.split("-").reverse().join("/")}`}</h2>
               </div>
 
               <div className="doctor-board-header-right">

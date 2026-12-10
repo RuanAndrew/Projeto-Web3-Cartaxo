@@ -8,7 +8,6 @@ import {
   alterarStatusProfissional,
   associarEspecialidades,
   atualizarProfissional,
-  criarProfissional,
   desassociarEspecialidades,
   listarEspecialidades,
   listarProfissionais,
@@ -41,6 +40,8 @@ export default function ProfissionaisAdmin() {
   const [editando, setEditando] = useState(null);
   const [nome, setNome] = useState("");
   const [documentoRegistro, setDocumentoRegistro] = useState("");
+  const [telefone, setTelefone] = useState("");
+  const [emailContato, setEmailContato] = useState("");
   const [ativo, setAtivo] = useState(true);
   const [especialidadesSelecionadas, setEspecialidadesSelecionadas] = useState(
     []
@@ -85,6 +86,8 @@ export default function ProfissionaisAdmin() {
     setEditando(prof);
     setNome(prof.nome);
     setDocumentoRegistro(prof.documento_registro);
+    setTelefone(prof.telefone || "");
+    setEmailContato(prof.email_contato || "");
     setAtivo(prof.ativo);
     setEspecialidadesSelecionadas(prof.especialidades.map((e) => e.id));
     setError("");
@@ -94,6 +97,8 @@ export default function ProfissionaisAdmin() {
     setEditando(null);
     setNome("");
     setDocumentoRegistro("");
+    setTelefone("");
+    setEmailContato("");
     setAtivo(true);
     setEspecialidadesSelecionadas([]);
     setError("");
@@ -381,7 +386,7 @@ export default function ProfissionaisAdmin() {
                       </span>
                     </div>
 
-                    <span>Registro: {prof.documento_registro}</span>
+                    <span>Registro: {prof.documento_registro}{prof.telefone ? ` · Tel.: ${prof.telefone}` : ""}{prof.email_contato ? ` · ${prof.email_contato}` : ""}</span>
 
                     {prof.especialidades.length > 0 ? (
                       <div className="tag-list">

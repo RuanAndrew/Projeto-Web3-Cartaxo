@@ -1,3 +1,4 @@
+from src.core.security import exigir_equipe_clinica, obter_usuario_atual
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -22,11 +23,13 @@ MSG_DOC_DUPLICADO = "Já existe um profissional com esse documento de registro."
 # --------------------------------------------------------------------------- #
 # CRUD (UC05)
 # --------------------------------------------------------------------------- #
-@router.post("", response_model=ProfissionalDetail, status_code=status.HTTP_201_CREATED)
+@router.post(dependencies=[Depends(exigir_equipe_clinica)], path="", response_model=ProfissionalDetail, status_code=status.HTTP_201_CREATED)
 def criar_profissional(dados: ProfissionalCreate, db: Session = Depends(get_db)):
     profissional = Profissional(
         nome=dados.nome,
         documento_registro=dados.documento_registro,
+        telefone=dados.telefone,
+        email_contato=dados.email_contato,
         ativo=dados.ativo,
         especialidades=buscar_especialidades(db, dados.especialidade_ids),
     )
@@ -35,7 +38,7 @@ def criar_profissional(dados: ProfissionalCreate, db: Session = Depends(get_db))
     return profissional
 
 
-@router.get("", response_model=list[ProfissionalRead])
+@router.get(dependencies=[Depends(obter_usuario_atual)], path="", response_model=list[ProfissionalRead])
 def listar_profissionais(
     nome: str | None = Query(None, description="Busca parcial, sem diferenciar maiúsculas"),
     ativo: bool | None = None,
@@ -55,12 +58,12 @@ def listar_profissionais(
     return db.scalars(stmt).all()
 
 
-@router.get("/{profissional_id}", response_model=ProfissionalDetail)
+@router.get(dependencies=[Depends(obter_usuario_atual)], path="/{profissional_id}", response_model=ProfissionalDetail)
 def obter_profissional(profissional_id: int, db: Session = Depends(get_db)):
     return get_or_404(db, Profissional, profissional_id, "Profissional")
 
 
-@router.put("/{profissional_id}", response_model=ProfissionalDetail)
+@router.put(dependencies=[Depends(exigir_equipe_clinica)], path="/{profissional_id}", response_model=ProfissionalDetail)
 def atualizar_profissional(
     profissional_id: int, dados: ProfissionalUpdate, db: Session = Depends(get_db)
 ):
@@ -71,7 +74,7 @@ def atualizar_profissional(
     return profissional
 
 
-@router.patch("/{profissional_id}", response_model=ProfissionalDetail)
+@router.patch(dependencies=[Depends(exigir_equipe_clinica)], path="/{profissional_id}", response_model=ProfissionalDetail)
 def atualizar_parcial_profissional(
     profissional_id: int, dados: ProfissionalPatch, db: Session = Depends(get_db)
 ):
@@ -82,7 +85,7 @@ def atualizar_parcial_profissional(
     return profissional
 
 
-@router.delete("/{profissional_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(dependencies=[Depends(exigir_equipe_clinica)], path="/{profissional_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remover_profissional(profissional_id: int, db: Session = Depends(get_db)):
     # Disponibilidades e vínculos com especialidades são removidos em cascata.
     # Para apenas inativar, use PATCH com {"ativo": false}.
@@ -95,7 +98,7 @@ def remover_profissional(profissional_id: int, db: Session = Depends(get_db)):
 # --------------------------------------------------------------------------- #
 # Associação com especialidades
 # --------------------------------------------------------------------------- #
-@router.post("/{profissional_id}/especialidades", response_model=ProfissionalRead)
+@router.post(dependencies=[Depends(exigir_equipe_clinica)], path="/{profissional_id}/especialidades", response_model=ProfissionalRead)
 def associar_especialidades(
     profissional_id: int, dados: EspecialidadeIds, db: Session = Depends(get_db)
 ):
@@ -109,7 +112,7 @@ def associar_especialidades(
     return profissional
 
 
-@router.put("/{profissional_id}/especialidades", response_model=ProfissionalRead)
+@router.put(dependencies=[Depends(exigir_equipe_clinica)], path="/{profissional_id}/especialidades", response_model=ProfissionalRead)
 def substituir_especialidades(
     profissional_id: int, dados: EspecialidadeIds, db: Session = Depends(get_db)
 ):
@@ -120,7 +123,7 @@ def substituir_especialidades(
     return profissional
 
 
-@router.delete("/{profissional_id}/especialidades", response_model=ProfissionalRead)
+@router.delete(dependencies=[Depends(exigir_equipe_clinica)], path="/{profissional_id}/especialidades", response_model=ProfissionalRead)
 def desassociar_especialidades(
     profissional_id: int,
     especialidade_ids: list[int] = Query(..., min_length=1, description="Ex.: ?especialidade_ids=1&especialidade_ids=2"),

@@ -1,7 +1,59 @@
+﻿import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { sair } from "../../services/autenticacao.js";
+import { lerPayload, obterToken } from "../../utils/auth.js";
+
+const API_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:8000"
+).replace(/\/$/, "");
+
+function extrairIniciais(nomeCompleto = "") {
+  const partes = String(nomeCompleto).trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return "PA";
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+}
 
 export default function PatientLayout() {
+  const [nomePaciente, setNomePaciente] = useState("");
+
+  useEffect(() => {
+    let ativo = true;
+    const token = obterToken();
+    if (!token) return;
+
+    fetch(`${API_URL}/api/v1/pacientes/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (resp) => {
+        if (!ativo || !resp.ok) return;
+        const dados = await resp.json();
+        const nome = String(dados?.nome_completo || dados?.nome || "").trim();
+        if (nome) setNomePaciente(nome);
+      })
+      .catch(() => {});
+
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  const { nomeExibicao, iniciais } = useMemo(() => {
+    if (nomePaciente) {
+      return {
+        nomeExibicao: nomePaciente,
+        iniciais: extrairIniciais(nomePaciente),
+      };
+    }
+    const token = obterToken();
+    const payload = token ? lerPayload(token) : null;
+    const fallback = String(payload?.nome || payload?.email?.split("@")[0] || "Paciente").trim();
+    return {
+      nomeExibicao: fallback,
+      iniciais: extrairIniciais(fallback),
+    };
+  }, [nomePaciente]);
+
   return (
     <div className="patient-shell">
       <header className="patient-header">
@@ -58,8 +110,12 @@ export default function PatientLayout() {
             </Link>
           </nav>
 
-          <div className="patient-header-avatar" aria-label="Paciente João Silva">
-            JS
+          <div
+            className="patient-header-avatar"
+            title={nomeExibicao}
+            aria-label={`Paciente ${nomeExibicao}`}
+          >
+            {iniciais}
           </div>
         </div>
       </header>

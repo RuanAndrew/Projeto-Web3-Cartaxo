@@ -21,9 +21,10 @@ audit_logger = logging.getLogger("agendamento.auditoria")
 StatusAgendamento = Literal[
     "agendado",
     "aguardando",
+    "em_andamento",
     "concluido",
     "cancelado",
-    "nao_compareceu",
+    "nao_compareceu", "remarcado",
 ]
 ModalidadeAgendamento = Literal["presencial", "teleconsulta"]
 
@@ -177,7 +178,7 @@ async def _verificar_conflito_com_lock(
 
     consulta = select(AgendamentoDB).where(
         AgendamentoDB.profissional_id == profissional_id,
-        AgendamentoDB.status.in_(["agendado", "aguardando"]),
+        AgendamentoDB.status.in_(["agendado", "aguardando", "em_andamento"]),
     )
     if ignorar_agendamento_id is not None:
         consulta = consulta.where(AgendamentoDB.id != ignorar_agendamento_id)
@@ -188,7 +189,7 @@ async def _verificar_conflito_com_lock(
     for existente in existentes:
         if ignorar_agendamento_id is not None and existente.id == ignorar_agendamento_id:
             continue
-        if existente.status not in ("agendado", "aguardando"):
+        if existente.status not in ("agendado", "aguardando", "em_andamento"):
             continue
 
         inicio_existente = existente.data_hora
@@ -259,8 +260,14 @@ async def criar_agendamento(
         duracao_minutos=dados.duracao_minutos,
     )
 
+    agendamento_id = uuid.uuid4()
+    payload_agendamento = dados.model_dump()
+    if payload_agendamento.get("modalidade") == "teleconsulta" and not payload_agendamento.get("link_teleconsulta"):
+        payload_agendamento["link_teleconsulta"] = f"https://meet.jit.si/clinica-cartaxo-{agendamento_id}"
+
     novo_agendamento = AgendamentoDB(
-        **dados.model_dump(),
+        id=agendamento_id,
+        **payload_agendamento,
         status="agendado",
     )
 
@@ -277,6 +284,41 @@ async def criar_agendamento(
 
     return novo_agendamento
 
+class HorarioOcupadoOut(BaseModel):
+    data_hora: datetime
+    duracao_minutos: int
+
+
+@app.get(
+    "/agendamentos/profissionais/{profissional_id}/ocupados",
+    response_model=list[HorarioOcupadoOut],
+)
+async def listar_horarios_ocupados_profissional(
+    profissional_id: uuid.UUID,
+    data: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    usuario: UsuarioAutenticado = Depends(get_current_user),
+):
+    consulta = select(AgendamentoDB).where(
+        AgendamentoDB.profissional_id == profissional_id,
+        AgendamentoDB.status.in_(["agendado", "aguardando", "em_andamento"]),
+    )
+    resultado = await db.execute(consulta)
+    registros = resultado.scalars().all()
+
+    ocupados: list[HorarioOcupadoOut] = []
+    for ag in registros:
+        if _agendamento_vencido_nao_iniciado(ag):
+            continue
+        if data and _data_local_clinica(ag.data_hora).isoformat() != data:
+            continue
+        ocupados.append(
+            HorarioOcupadoOut(
+                data_hora=ag.data_hora,
+                duracao_minutos=ag.duracao_minutos,
+            )
+        )
+    return ocupados
 
 @app.get("/agendamentos", response_model=list[Agendamento])
 async def listar_agendamentos(
@@ -362,7 +404,7 @@ async def registrar_link_teleconsulta(
             detail="Este agendamento é presencial e não aceita link de teleconsulta.",
         )
 
-    if agendamento.status in ("cancelado", "concluido", "nao_compareceu"):
+    if agendamento.status in ("cancelado", "concluido", "nao_compareceu", "remarcado"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Não é possível alterar link de agendamento '{agendamento.status}'.",
@@ -394,7 +436,7 @@ async def remarcar_agendamento(
 
     _verificar_acesso_agendamento(agendamento, usuario)
 
-    if agendamento.status in ("cancelado", "concluido", "nao_compareceu"):
+    if agendamento.status in ("cancelado", "concluido", "nao_compareceu", "remarcado"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Não é possível remarcar um agendamento com status '{agendamento.status}'.",
@@ -410,20 +452,35 @@ async def remarcar_agendamento(
         ignorar_agendamento_id=agendamento.id,
     )
 
-    agendamento.data_hora = dados.data_hora
-    agendamento.duracao_minutos = nova_duracao
-    agendamento.status = "agendado"
+    novo_id = uuid.uuid4()
+    link_novo = agendamento.link_teleconsulta
+    if agendamento.modalidade == "teleconsulta" and not link_novo:
+        link_novo = f"https://meet.jit.si/clinica-cartaxo-{novo_id}"
+
+    agendamento.status = "remarcado"
+
+    novo_agendamento = AgendamentoDB(
+        id=novo_id,
+        paciente_id=agendamento.paciente_id,
+        profissional_id=agendamento.profissional_id,
+        data_hora=dados.data_hora,
+        duracao_minutos=nova_duracao,
+        modalidade=agendamento.modalidade,
+        link_teleconsulta=link_novo,
+        status="agendado",
+    )
+    db.add(novo_agendamento)
 
     await db.commit()
-    await db.refresh(agendamento)
+    await db.refresh(novo_agendamento)
 
     _registrar_auditoria(
         "REMARCAR_AGENDAMENTO",
         agendamento.id,
         usuario,
-        f"nova_data_hora={agendamento.data_hora.isoformat()}",
+        f"novo_agendamento_id={novo_agendamento.id} nova_data_hora={novo_agendamento.data_hora.isoformat()}",
     )
-    return agendamento
+    return novo_agendamento
 
 
 @app.patch("/agendamentos/{agendamento_id}/aguardando", response_model=Agendamento)

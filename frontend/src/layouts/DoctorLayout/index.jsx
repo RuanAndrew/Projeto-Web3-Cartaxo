@@ -88,27 +88,6 @@ const clinicalNavigation = [
   },
 ];
 
-const upcomingModules = [
-  {
-    label: "Relatórios",
-    badge: "Em breve",
-    icon: (
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <line x1="18" y1="20" x2="18" y2="10" />
-        <line x1="12" y1="20" x2="12" y2="4" />
-        <line x1="6" y1="20" x2="6" y2="14" />
-      </svg>
-    ),
-  },
-];
-
 function obterIniciais(nome = "") {
   const partes = String(nome || "").trim().split(/\s+/).filter(Boolean);
   if (partes.length === 0) return "MD";
@@ -122,10 +101,7 @@ export default function DoctorLayout() {
   const location = useLocation();
   const usuario = obterUsuario();
   const nomeBruto = usuario?.nome || "";
-  const nomeExibicao =
-    !nomeBruto || nomeBruto === "Profissional de Teste"
-      ? "Ana"
-      : nomeBruto;
+  const nomeExibicao = nomeBruto || "Profissional de Saúde";
   const iniciais = obterIniciais(nomeExibicao);
 
   const pageTitle = location.pathname.startsWith("/prontuario/")
@@ -137,7 +113,11 @@ export default function DoctorLayout() {
         ? "Consultas"
         : location.pathname === "/exercicios"
           ? "Exercícios"
-          : "Agenda clínica";
+          : location.pathname === "/pacientes"
+            ? "Pacientes"
+            : location.pathname === "/medico/perfil"
+              ? "Meu perfil"
+              : "Agenda clínica";
   const formattedDate = new Intl.DateTimeFormat("pt-BR", {
     weekday: "long",
     day: "2-digit",
@@ -167,7 +147,7 @@ export default function DoctorLayout() {
             <span className="brand-title-row">
               <strong>Clínica</strong>
               <span className="workspace-role-tag workspace-role-tag-doctor">
-                Médico
+                Clínico
               </span>
             </span>
             <small>Área clínica</small>
@@ -195,33 +175,50 @@ export default function DoctorLayout() {
           ))}
         </nav>
 
-        <div className="sidebar-section-label sidebar-section-spaced">
-          OUTROS MÓDULOS
-        </div>
+        <div className="sidebar-section-label sidebar-section-spaced">OUTROS</div>
 
-        <div className="doctor-navigation">
-          {upcomingModules.map((item) => (
-            <div key={item.label} className="sidebar-coming-soon">
-              <span className="nav-icon" aria-hidden="true">
-                {item.icon}
-              </span>
-              <strong className="nav-title">{item.label}</strong>
-              <span className="sidebar-soon-badge">{item.badge}</span>
-            </div>
-          ))}
-        </div>
+        <nav className="doctor-navigation" aria-label="Outros">
+          <NavLink
+            to="/medico/perfil"
+            onClick={() => setMenuOpen(false)}
+            className={({ isActive }) =>
+              `nav-link ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            <span className="nav-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+            </span>
+            <strong className="nav-title">Meu perfil</strong>
+          </NavLink>
+        </nav>
 
         <div className="sidebar-spacer" />
 
         <div className="sidebar-footer-card">
-          <div className="sidebar-profile">
+          <Link
+            to="/medico/perfil"
+            className="sidebar-profile"
+            onClick={() => setMenuOpen(false)}
+            title="Acessar Meu perfil"
+          >
             <div className="profile-avatar">{iniciais}</div>
 
             <div className="profile-copy">
               <strong>{nomeExibicao}</strong>
-              <small>Médico(a)</small>
+              <small>Profissional de saúde</small>
             </div>
-          </div>
+          </Link>
+            
 
           <Link
             className="sidebar-logout"
@@ -270,7 +267,7 @@ export default function DoctorLayout() {
           <div className="topbar-right">
             <span className="topbar-workspace-pill topbar-workspace-pill-doctor">
               <span className="topbar-workspace-dot" aria-hidden="true" />
-              Modo Médico
+              Profissional de Saúde
             </span>
             <span className="topbar-date">{formattedDate}</span>
 
