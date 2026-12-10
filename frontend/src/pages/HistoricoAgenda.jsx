@@ -11,15 +11,14 @@ import {
   obterToken,
   removerToken,
 } from "../utils/auth.js";
+import {
+  UUID_REGEX,
+  resolverUuidProfissional,
+} from "../utils/profissionalUuid.js";
 
 const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
-
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-const PROFISSIONAL_UUID_PADRAO = "119d0caf-2b76-4782-85a5-65937af47356";
 
 async function fetchComSessao(url, options = {}) {
   let token = obterToken() || (await garantirSessaoValida());
@@ -45,24 +44,6 @@ async function fetchComSessao(url, options = {}) {
   }
 
   return response;
-}
-
-function resolverUuidProfissional(prof, index = 0, usuarioAtual = null) {
-  const idStr = String(prof?.id || "").trim();
-  if (UUID_REGEX.test(idStr)) return idStr;
-  if (index === 0) {
-    if (
-      usuarioAtual?.perfil === "PROFISSIONAL" &&
-      UUID_REGEX.test(String(usuarioAtual?.sub || ""))
-    ) {
-      return String(usuarioAtual.sub);
-    }
-    return PROFISSIONAL_UUID_PADRAO;
-  }
-  const sufixo =
-    idStr.replace(/\D/g, "").padStart(12, "0").slice(-12) ||
-    String(index + 1).padStart(12, "0");
-  return `00000000-0000-4000-8000-${sufixo}`;
 }
 
 function obterNomePaciente(paciente) {
@@ -270,11 +251,32 @@ export default function HistoricoAgenda() {
     }
 
     try {
+      let usuariosProfAuth = [];
+      const ehAdmin =
+        String(usuarioAtual?.perfil || "").toUpperCase() === "ADMIN";
+      if (ehAdmin) {
+        try {
+          const respAuth = await fetchComSessao(
+            `${API_URL}/auth/usuarios?perfil=PROFISSIONAL`
+          );
+          if (respAuth.ok) {
+            const dadosAuth = await respAuth.json();
+            usuariosProfAuth = Array.isArray(dadosAuth)
+              ? dadosAuth
+              : Array.isArray(dadosAuth?.items)
+                ? dadosAuth.items
+                : [];
+          }
+        } catch {
+          /* ignora falha opcional no auth-service */
+        }
+      }
+
       const dadosProf = await listarProfissionais({ ativo: true });
       const listaProf = (Array.isArray(dadosProf) ? dadosProf : []).map(
         (prof, idx) => ({
           ...prof,
-          uuid: resolverUuidProfissional(prof, idx, usuarioAtual),
+          uuid: resolverUuidProfissional(prof, idx, usuarioAtual, usuariosProfAuth),
         })
       );
       setProfissionaisLista(listaProf);
@@ -398,7 +400,19 @@ export default function HistoricoAgenda() {
   }, [profissionaisLista]);
 
   const enrichedAppointments = useMemo(() => {
-    return appointments.map((apt) => {
+    const subLogado =
+      usuarioAtual?.perfil === "PROFISSIONAL" &&
+      UUID_REGEX.test(String(usuarioAtual?.sub || "").trim())
+        ? String(usuarioAtual.sub).trim().toLowerCase()
+        : null;
+
+    const listaFiltrada = subLogado
+      ? appointments.filter(
+          (apt) => String(apt?.profissional_id || "").trim().toLowerCase() === subLogado
+        )
+      : appointments;
+
+    return listaFiltrada.map((apt) => {
       const dataIso = obterDataLocalIso(apt.data_hora);
       const dataPassada = ehAgendamentoDeDataPassada(apt.data_hora);
       const dataFutura = ehAgendamentoFuturo(apt.data_hora);
@@ -433,7 +447,7 @@ export default function HistoricoAgenda() {
         },
       };
     });
-  }, [appointments, pacientesMap, profissionaisMap]);
+  }, [appointments, pacientesMap, profissionaisMap, usuarioAtual]);
 
   const pastAppointments = useMemo(
     () => enrichedAppointments.filter((apt) => apt.dataPassada || apt.status === "remarcado"),

@@ -5981,12 +5981,16 @@ p {
 
 .doctor-patient-card {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) auto;
+  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-areas:
+    "time details"
+    "time actions";
   align-items: center;
-  gap: 18px;
+  column-gap: 18px;
+  row-gap: 10px;
   min-height: 96px;
-  height: 96px;
-  padding: 11px 18px;
+  height: auto;
+  padding: 14px 18px;
   background: #f9fbff;
   border: 1px solid #dbe4f3;
   border-left: 4px solid #315fe8;
@@ -5996,6 +6000,14 @@ p {
     background 0.16s ease,
     border-color 0.16s ease,
     box-shadow 0.16s ease;
+}
+
+.doctor-patient-time-box {
+  grid-area: time;
+}
+
+.doctor-patient-main {
+  grid-area: details;
 }
 
 .doctor-patient-card:hover {
@@ -6305,6 +6317,7 @@ p {
   align-items: center;
   gap: 14px;
   min-width: 0;
+  flex: 1 1 280px;
 }
 
 .doctor-patient-details {
@@ -6340,24 +6353,27 @@ p {
 .doctor-patient-badges {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 8px;
   min-width: 0;
-  overflow: hidden;
+  max-width: 100%;
 }
 
 .doctor-patient-badges .patient-record-badge {
-  flex-shrink: 0;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .doctor-patient-actions {
+  grid-area: actions;
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  flex-shrink: 0;
+  padding-top: 8px;
+  border-top: 1px solid #e6edf8;
+  max-width: 100%;
 }
 
 .doctor-action-btn {

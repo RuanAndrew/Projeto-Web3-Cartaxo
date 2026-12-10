@@ -34,24 +34,10 @@ const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-const PROFISSIONAL_UUID_PADRAO = "119d0caf-2b76-4782-85a5-65937af47356";
-
-const LABEL_POR_DIA = Object.fromEntries(
-  DIAS_SEMANA.map((d) => [d.value, d.label])
-);
-
-function resolverUuidProfissional(prof, index = 0) {
-  const idStr = String(prof?.id || "").trim();
-  if (UUID_REGEX.test(idStr)) return idStr;
-  if (index === 0) return PROFISSIONAL_UUID_PADRAO;
-  const sufixo =
-    idStr.replace(/\D/g, "").padStart(12, "0").slice(-12) ||
-    String(index + 1).padStart(12, "0");
-  return `00000000-0000-4000-8000-${sufixo}`;
-}
+import {
+  PROFISSIONAL_UUID_PADRAO,
+  resolverUuidProfissional,
+} from "../../utils/profissionalUuid.js";
 
 function obterNomePaciente(pac) {
   return String(pac?.nome_completo || pac?.nome || "").trim();
@@ -207,11 +193,23 @@ export default function AgendaConfigAdmin() {
       carregarPacientesIniciais(),
       carregarAgendamentosClinica(),
     ])
-      .then(([profs, esps]) => {
+      .then(async ([profs, esps]) => {
+        let usuariosAuth = [];
+        try {
+          const respAuth = await fetchComSessao(
+            `${API_URL}/auth/usuarios?perfil=PROFISSIONAL`
+          );
+          if (respAuth.ok) {
+            const dadosAuth = await respAuth.json();
+            if (Array.isArray(dadosAuth)) usuariosAuth = dadosAuth;
+          }
+        } catch {
+          /* ignora se indisponivel */
+        }
         const listaProfs = (Array.isArray(profs) ? profs : []).map(
           (p, idx) => ({
             ...p,
-            uuid: resolverUuidProfissional(p, idx),
+            uuid: resolverUuidProfissional(p, idx, null, usuariosAuth),
           })
         );
         setProfissionais(listaProfs);

@@ -17,9 +17,6 @@ const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 async function fetchComSessao(url, options = {}) {
   let token = obterToken() || (await garantirSessaoValida());
   const montarHeaders = (t) => ({
@@ -63,23 +60,11 @@ const initialFormData = {
   link_teleconsulta: "",
 };
 
-const PROFISSIONAL_UUID_PADRAO = "119d0caf-2b76-4782-85a5-65937af47356";
-
-function resolverUuidProfissional(prof, index = 0, usuarioAtual = null) {
-  const idStr = String(prof?.id || "").trim();
-  if (UUID_REGEX.test(idStr)) return idStr;
-  if (index === 0) {
-    if (
-      usuarioAtual?.perfil === "PROFISSIONAL" &&
-      UUID_REGEX.test(String(usuarioAtual?.sub || ""))
-    ) {
-      return String(usuarioAtual.sub);
-    }
-    return PROFISSIONAL_UUID_PADRAO;
-  }
-  const sufixo = idStr.replace(/\D/g, "").padStart(12, "0").slice(-12) || String(index + 1).padStart(12, "0");
-  return `00000000-0000-4000-8000-${sufixo}`;
-}
+import {
+  PROFISSIONAL_UUID_PADRAO,
+  UUID_REGEX,
+  resolverUuidProfissional,
+} from "../utils/profissionalUuid.js";
 
 function obterNomePaciente(paciente) {
   return String(paciente?.nome_completo || paciente?.nome || "").trim();
@@ -497,6 +482,7 @@ export default function Agenda() {
   const [pacientesMap, setPacientesMap] = useState({});
   const [pacientesLista, setPacientesLista] = useState([]);
   const [profissionaisLista, setProfissionaisLista] = useState([]);
+  const [usuariosProfissionaisAuth, setUsuariosProfissionaisAuth] = useState([]);
   const [buscaPacienteForm, setBuscaPacienteForm] = useState("");
   const [buscandoPacientesServer, setBuscandoPacientesServer] = useState(false);
   const [buscaProfissionalForm, setBuscaProfissionalForm] = useState("");
@@ -599,10 +585,25 @@ export default function Agenda() {
 
     try {
       const dadosProf = await listarProfissionais({ ativo: true });
+      let usuariosAuth = [];
+      try {
+        const respAuth = await fetchComSessao(
+          `${API_URL}/auth/usuarios?perfil=PROFISSIONAL`
+        );
+        if (respAuth.ok) {
+          const dadosAuth = await respAuth.json();
+          if (Array.isArray(dadosAuth)) {
+            usuariosAuth = dadosAuth;
+            setUsuariosProfissionaisAuth(dadosAuth);
+          }
+        }
+      } catch {
+        /* fallback se auth-service nao retornar lista para o perfil */
+      }
       const listaProf = (Array.isArray(dadosProf) ? dadosProf : []).map(
         (prof, idx) => ({
           ...prof,
-          uuid: resolverUuidProfissional(prof, idx, usuarioAtual),
+          uuid: resolverUuidProfissional(prof, idx, usuarioAtual, usuariosAuth),
         })
       );
       setProfissionaisLista(listaProf);
@@ -792,11 +793,7 @@ export default function Agenda() {
               if (!jaExiste) {
                 existentes.push({
                   ...prof,
-                  uuid: resolverUuidProfissional(
-                    prof,
-                    existentes.length,
-                    usuarioAtual
-                  ),
+                  uuid: resolverUuidProfissional(prof, existentes.length, usuarioAtual, usuariosProfissionaisAuth),
                 });
               }
             }
@@ -1490,7 +1487,6 @@ export default function Agenda() {
     <div className="doctor-agenda-workspace">
       {/* COLUNA ESQUERDA: RESUMO DO EXPEDIENTE E BOTÃO EM DESTAQUE */}
       <aside className="doctor-agenda-sidebar">
-        (
         <section className="card doctor-cta-schedule-card">
           <div className="doctor-cta-schedule-top">
             <span className="doctor-cta-icon" aria-hidden="true">

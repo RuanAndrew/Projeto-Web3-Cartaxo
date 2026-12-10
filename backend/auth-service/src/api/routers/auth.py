@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -58,7 +58,7 @@ def _para_sessao_out(usuario: Usuario, access: str, vida_segundos: int, refresh:
 @router.post("/register", response_model=UsuarioOut, status_code=status.HTTP_201_CREATED)
 async def cadastrar_usuario(
     dados: CadastroIn,
-    admin: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN)),
+    usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN, PerfilUsuario.ATENDENTE)),
     db: AsyncSession = Depends(get_db),
 ) -> UsuarioOut:
     usuario = Usuario(
@@ -87,7 +87,7 @@ async def listar_usuarios(
     perfil: PerfilUsuario | None = Query(default=None),
     status_filtro: StatusUsuario | None = Query(default=None, alias="status"),
     busca: str | None = Query(default=None),
-    admin: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN)),
+    usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN, PerfilUsuario.ATENDENTE)),
     db: AsyncSession = Depends(get_db),
 ) -> list[UsuarioOut]:
     consulta = select(Usuario)
@@ -113,7 +113,7 @@ async def listar_usuarios(
 async def atualizar_status_usuario(
     usuario_id: uuid.UUID,
     dados: StatusUsuarioIn,
-    admin: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN)),
+    usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN, PerfilUsuario.ATENDENTE)),
     db: AsyncSession = Depends(get_db),
 ) -> UsuarioOut:
     usuario = (
@@ -145,7 +145,7 @@ async def atualizar_status_usuario(
 async def redefinir_senha_usuario(
     usuario_id: uuid.UUID,
     dados: RedefinirSenhaIn,
-    admin: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN)),
+    usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN, PerfilUsuario.ATENDENTE)),
     db: AsyncSession = Depends(get_db),
 ) -> UsuarioOut:
     usuario = (
@@ -622,4 +622,5 @@ async def renovar_sessao(
         ttl_segundos=settings.jwt_refresh_token_expire_days * 24 * 60 * 60,
     )
     return _para_sessao_out(usuario, access, vida_segundos, novo_refresh)
+
 
