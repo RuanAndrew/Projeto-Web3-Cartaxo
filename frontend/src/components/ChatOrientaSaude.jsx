@@ -1,6 +1,86 @@
 ﻿import { useState } from "react";
+import {
+  garantirSessaoValida,
+  lerPayload,
+  obterPacienteId,
+  obterToken,
+  removerToken,
+} from "../utils/auth.js";
 
+const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
 const AGENTE_API_URL = (import.meta.env.VITE_ORIENTA_API_URL || "http://localhost:8010").replace(/\/$/, "");
+const TIMEOUT_MS = 15000;
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function normalizarUuid(valor, prefixo = "11111111-1111-4111-8111-") {
+  const texto = String(valor || "").trim();
+  if (UUID_REGEX.test(texto)) return texto;
+  if (/^\d+$/.test(texto)) {
+    return `${prefixo}${texto.padStart(12, "0")}`;
+  }
+  return texto;
+}
+
+function ePedidoAgendamento(pedido) {
+  const ferramenta = String(pedido?.ferramenta || "").toLowerCase();
+  const args = pedido?.argumentos || {};
+  return (
+    ferramenta.includes("agend") ||
+    Boolean(args.profissional_id || args.data_hora || (args.data && args.horario))
+  );
+}
+
+function montarDataHoraIso(args = {}) {
+  if (args.data_hora) {
+    const dt = new Date(args.data_hora);
+    if (!Number.isNaN(dt.getTime())) return dt.toISOString();
+  }
+  if (args.data) {
+    const hora = String(args.horario || "08:00").trim();
+    const normalizada = hora.length === 5 ? `${hora}:00` : hora;
+    const dt = new Date(`${String(args.data).trim()}T${normalizada}`);
+    if (!Number.isNaN(dt.getTime())) return dt.toISOString();
+  }
+  return null;
+}
+
+async function fetchComTimeout(url, options = {}, timeoutMs = TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchClinicaComSessao(url, options = {}) {
+  let token = obterToken() || (await garantirSessaoValida());
+  const montarHeaders = (t) => ({
+    ...(options.headers || {}),
+    ...(t ? { Authorization: `Bearer ${t}` } : {}),
+  });
+
+  let response = await fetchComTimeout(url, {
+    ...options,
+    headers: montarHeaders(token),
+  });
+
+  if (response.status === 401) {
+    removerToken();
+    token = await garantirSessaoValida();
+    if (token) {
+      response = await fetchComTimeout(url, {
+        ...options,
+        headers: montarHeaders(token),
+      });
+    }
+  }
+
+  return response;
+}
 
 export default function ChatOrientaSaude() {
   const [aberto, setAberto] = useState(false);
@@ -14,11 +94,16 @@ export default function ChatOrientaSaude() {
   ]);
   const [pausaConfirmacao, setPausaConfirmacao] = useState(null);
 
-  // Gera um thread_id único por sessão do navegador para manter a memória do agente
-  const [threadId] = useState(() => `sessao-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`);
+  const [threadId] = useState(
+    () =>
+      `sessao-${
+        globalThis.crypto?.randomUUID?.() ||
+        `${Date.now()}-${Math.random().toString(36).slice(2)}`
+      }`
+  );
 
-  const obterDadosSessao = () => {
-    const token = sessionStorage.getItem("clinica.token") || "";
+  const obterDadosSessao = async () => {
+    const token = (await garantirSessaoValida()) || obterToken() || "";
     const usuarioRaw = sessionStorage.getItem("clinica.usuario");
     let usuario = {};
     try {
@@ -26,7 +111,9 @@ export default function ChatOrientaSaude() {
     } catch {
       usuario = {};
     }
-    return { token, usuario };
+    const payload = token ? lerPayload(token) : null;
+    const pacienteId = obterPacienteId() || usuario.id || payload?.sub || null;
+    return { token, usuario, pacienteId };
   };
 
   const enviarMensagem = async (e) => {
@@ -38,57 +125,164 @@ export default function ChatOrientaSaude() {
     setHistorico((prev) => [...prev, { autor: "usuario", texto: textoUsuario }]);
     setCarregando(true);
 
-    const { token, usuario } = obterDadosSessao();
+    const { token, usuario, pacienteId } = await obterDadosSessao();
 
     try {
-      const resp = await fetch(`${AGENTE_API_URL}/chat`, {
+      const resp = await fetchComTimeout(`${AGENTE_API_URL}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           thread_id: threadId,
           mensagem: textoUsuario,
           token_clinica: token,
-          paciente_id: usuario.id || null,
+          paciente_id: pacienteId,
           paciente_nome: usuario.nome || null,
           paciente_email: usuario.email || null,
         }),
       });
 
-      const dados = await resp.json();
+      const dados = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setHistorico((prev) => [
+          ...prev,
+          {
+            autor: "agente",
+            texto: dados.detail || dados.resposta || `Erro do OrientaSaúde (HTTP ${resp.status}).`,
+          },
+        ]);
+        return;
+      }
       processarRespostaAgente(dados);
-    } catch {
-      setHistorico((prev) => [
-        ...prev,
-        { autor: "agente", texto: "Erro ao conectar com o servidor do OrientaSaúde (porta 8010)." },
-      ]);
+    } catch (err) {
+      const msg =
+        err?.name === "AbortError"
+          ? "O OrientaSaúde demorou para responder (tempo esgotado). Tente novamente."
+          : "Erro ao conectar com o servidor do OrientaSaúde.";
+      setHistorico((prev) => [...prev, { autor: "agente", texto: msg }]);
     } finally {
       setCarregando(false);
     }
   };
 
+  const efetivarAgendamentosPendentes = async (pedidos, pacienteId) => {
+    const pedidosAgendamento = (pedidos || []).filter(ePedidoAgendamento);
+    if (pedidosAgendamento.length === 0) return [];
+
+    if (!pacienteId) {
+      throw new Error("Sessão inválida: faça login novamente antes de confirmar o agendamento.");
+    }
+
+    const pacienteUuid = normalizarUuid(pacienteId, "11111111-1111-4111-8111-");
+    const criados = [];
+
+    for (const pedido of pedidosAgendamento) {
+      const args = pedido.argumentos || {};
+      const profRaw = args.profissional_id || args.profissionalId;
+      if (!profRaw) {
+        throw new Error("Não foi possível identificar o profissional para o agendamento.");
+      }
+
+      const dataHoraIso = montarDataHoraIso(args);
+      if (!dataHoraIso) {
+        throw new Error("Data ou horário do agendamento inválidos ou ausentes.");
+      }
+
+      const profissionalUuid = normalizarUuid(profRaw, "22222222-2222-4222-8222-");
+      const duracao = Number(args.duracao_minutos) || 30;
+      const modalidade =
+        String(args.modalidade || "presencial").toLowerCase() === "teleconsulta"
+          ? "teleconsulta"
+          : "presencial";
+
+      const resp = await fetchClinicaComSessao(`${API_URL}/agendamentos`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paciente_id: pacienteUuid,
+          profissional_id: profissionalUuid,
+          data_hora: dataHoraIso,
+          duracao_minutos: duracao,
+          modalidade,
+        }),
+      });
+
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const detalhe =
+          typeof data.detail === "string"
+            ? data.detail
+            : Array.isArray(data.detail)
+              ? data.detail.map((d) => d.msg).join(" ")
+              : `Não foi possível concluir o agendamento (HTTP ${resp.status}).`;
+        throw new Error(detalhe);
+      }
+      criados.push(data);
+    }
+
+    return criados;
+  };
+
   const responderConfirmacao = async (aprovado) => {
     setCarregando(true);
-    const { token } = obterDadosSessao();
+    const pedidosAtuais = pausaConfirmacao || [];
+    const { token, pacienteId } = await obterDadosSessao();
 
     try {
-      const resp = await fetch(`${AGENTE_API_URL}/chat/confirmar`, {
+      let agendamentosCriados = [];
+      if (aprovado) {
+        agendamentosCriados = await efetivarAgendamentosPendentes(pedidosAtuais, pacienteId);
+      }
+
+      const resp = await fetchComTimeout(`${AGENTE_API_URL}/chat/confirmar`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           thread_id: threadId,
           aprovado,
           token_clinica: token,
+          agendamento_criado: agendamentosCriados[0] || null,
         }),
       });
 
-      const dados = await resp.json();
+      const dados = await resp.json().catch(() => ({}));
       setPausaConfirmacao(null);
-      processarRespostaAgente(dados);
-    } catch {
-      setHistorico((prev) => [
-        ...prev,
-        { autor: "agente", texto: "Erro ao enviar confirmação para o agente." },
-      ]);
+
+      if (!resp.ok && agendamentosCriados.length === 0) {
+        setHistorico((prev) => [
+          ...prev,
+          {
+            autor: "agente",
+            texto: dados.detail || dados.resposta || `Erro ao processar confirmação (HTTP ${resp.status}).`,
+          },
+        ]);
+        return;
+      }
+
+      if (agendamentosCriados.length > 0) {
+        const resumo = agendamentosCriados
+          .map((ag) => {
+            const dt = ag.data_hora ? new Date(ag.data_hora).toLocaleString("pt-BR") : "";
+            const mod = ag.modalidade === "teleconsulta" ? "Teleconsulta" : "Presencial";
+            return `• ${mod}${dt ? ` em ${dt}` : ""}${ag.id ? ` (ID: ${ag.id})` : ""}`;
+          })
+          .join("\n");
+
+        setHistorico((prev) => [
+          ...prev,
+          {
+            autor: "agente",
+            texto: `Consulta agendada com sucesso na clínica!\n${resumo}`,
+          },
+        ]);
+      } else {
+        processarRespostaAgente(dados);
+      }
+    } catch (err) {
+      const msg =
+        err?.name === "AbortError"
+          ? "Tempo esgotado ao confirmar a ação. Verifique sua conexão e tente novamente."
+          : err?.message || "Erro ao processar a confirmação do agendamento.";
+      setHistorico((prev) => [...prev, { autor: "agente", texto: msg }]);
     } finally {
       setCarregando(false);
     }
@@ -110,7 +304,10 @@ export default function ChatOrientaSaude() {
         ...prev,
         {
           autor: "agente",
-          texto: dados.resposta || dados.detail || "Não consegui formular uma resposta agora. Pode reformular sua dúvida?",
+          texto:
+            dados.resposta ||
+            dados.detail ||
+            "Não consegui formular uma resposta agora. Pode reformular sua dúvida?",
           trajetoria: dados.trajetoria,
         },
       ]);
