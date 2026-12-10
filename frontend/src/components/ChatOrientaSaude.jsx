@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import {
   garantirSessaoValida,
   lerPayload,
@@ -9,7 +9,7 @@ import {
 
 const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
 const AGENTE_API_URL = (import.meta.env.VITE_ORIENTA_API_URL || "http://localhost:8010").replace(/\/$/, "");
-const TIMEOUT_MS = 15000;
+const TIMEOUT_MS = 45000;
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -44,6 +44,28 @@ function montarDataHoraIso(args = {}) {
     if (!Number.isNaN(dt.getTime())) return dt.toISOString();
   }
   return null;
+}
+
+function formatarResumoPedido(pedido) {
+  const args = pedido?.argumentos || {};
+  const dataIso = montarDataHoraIso(args);
+  const dataFormatada = dataIso
+    ? new Date(dataIso).toLocaleString("pt-BR", {
+        dateStyle: "short",
+        timeStyle: "short",
+      })
+    : args.data_hora || "-";
+
+  return {
+    especialidade: args.especialidade || "Consulta clínica",
+    dataHora: dataFormatada,
+    duracao: args.duracao_minutos ? `${args.duracao_minutos} min` : "30 min",
+    modalidade:
+      String(args.modalidade || "presencial").toLowerCase() === "teleconsulta"
+        ? "Teleconsulta"
+        : "Presencial",
+    motivo: args.motivo_triagem || args.motivo || null,
+  };
 }
 
 async function fetchComTimeout(url, options = {}, timeoutMs = TIMEOUT_MS) {
@@ -217,6 +239,12 @@ export default function ChatOrientaSaude() {
         throw new Error(detalhe);
       }
       criados.push(data);
+    }
+
+    if (criados.length > 0 && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("orientasaude:agendamento-criado", { detail: criados })
+      );
     }
 
     return criados;
@@ -423,19 +451,34 @@ export default function ChatOrientaSaude() {
                 style={{
                   border: "1px solid #f59e0b",
                   backgroundColor: "#fffbeb",
-                  padding: "10px",
-                  borderRadius: "8px",
+                  padding: "12px",
+                  borderRadius: "10px",
                   fontSize: "13px",
+                  color: "#1f2937",
                 }}
               >
-                {pausaConfirmacao.map((p, i) => (
-                  <div key={i} style={{ marginBottom: "8px" }}>
-                    <strong>Ação:</strong> {p.ferramenta}
-                    <pre style={{ fontSize: "11px", overflowX: "auto", margin: "4px 0" }}>
-                      {JSON.stringify(p.argumentos, null, 2)}
-                    </pre>
-                  </div>
-                ))}
+                {pausaConfirmacao.map((p, i) => {
+                  const resumo = formatarResumoPedido(p);
+                  return (
+                    <div key={i} style={{ marginBottom: "10px", lineHeight: "1.45" }}>
+                      <div style={{ fontWeight: "bold", marginBottom: "4px", color: "#92400e" }}>
+                        Confirmar agendamento
+                      </div>
+                      <div><strong>Especialidade:</strong> {resumo.especialidade}</div>
+                      <div><strong>Data/Hora:</strong> {resumo.dataHora}</div>
+                      <div><strong>Modalidade:</strong> {resumo.modalidade} ({resumo.duracao})</div>
+                      {resumo.motivo && (
+                        <div><strong>Motivo:</strong> {resumo.motivo}</div>
+                      )}
+                      <details style={{ marginTop: "6px", fontSize: "11px", color: "#6b7280" }}>
+                        <summary style={{ cursor: "pointer" }}>Detalhes técnicos</summary>
+                        <pre style={{ fontSize: "11px", overflowX: "auto", margin: "4px 0 0" }}>
+                          {JSON.stringify(p.argumentos, null, 2)}
+                        </pre>
+                      </details>
+                    </div>
+                  );
+                })}
                 <div style={{ display: "flex", gap: "8px" }}>
                   <button
                     onClick={() => responderConfirmacao(true)}
@@ -506,4 +549,3 @@ export default function ChatOrientaSaude() {
     </div>
   );
 }
-
