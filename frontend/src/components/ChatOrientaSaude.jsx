@@ -176,78 +176,173 @@ export default function ChatOrientaSaude() {
       }
       processarRespostaAgente(dados);
     } catch (err) {
+      setPausaConfirmacao(null);
       const msg =
         err?.name === "AbortError"
-          ? "O OrientaSaúde demorou para responder (tempo esgotado). Tente novamente."
-          : "Erro ao conectar com o servidor do OrientaSaúde.";
+          ? "Tempo esgotado ao confirmar a ação. Verifique sua aba de consultas antes de tentar novamente para não duplicar."
+          : err?.message || "Erro ao processar a confirmação do agendamento.";
       setHistorico((prev) => [...prev, { autor: "agente", texto: msg }]);
     } finally {
       setCarregando(false);
     }
   };
 
-  const efetivarAgendamentosPendentes = async (pedidos, pacienteId) => {
-    const pedidosAgendamento = (pedidos || []).filter(ePedidoAgendamento);
-    if (pedidosAgendamento.length === 0) return [];
+  const efetivarAcoesPendentes = async (pedidos, pacienteId) => {
+    const lista = pedidos || [];
+    if (lista.length === 0) return [];
 
-    if (!pacienteId) {
-      throw new Error("Sessão inválida: faça login novamente antes de confirmar o agendamento.");
+    const resultados = [];
+    let houveAlteracao = false;
+
+    for (const pedido of lista) {
+      const ferramenta = String(pedido?.ferramenta || "").toLowerCase();
+      const args = pedido?.argumentos || {};
+      const acao = String(args.acao || "").toLowerCase();
+
+      const eCancelar =
+        acao === "cancelar" ||
+        ferramenta.includes("cancel") ||
+        (ferramenta.includes("remarcar_ou_cancelar") && acao !== "remarcar" && !args.nova_data_hora);
+
+      const eRemarcar =
+        acao === "remarcar" ||
+        ferramenta.includes("remarc") ||
+        (ferramenta.includes("remarcar_ou_cancelar") && Boolean(args.nova_data_hora));
+
+      if (eCancelar || eRemarcar) {
+        const agId = args.agendamento_id || args.agendamentoId || args.consulta_id || args.id;
+        if (!agId) {
+          throw new Error("Não foi possível identificar a consulta para concluir a ação.");
+        }
+
+        if (eCancelar) {
+          let resp = await fetchClinicaComSessao(`${API_URL}/agendamentos/${agId}/cancelar`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+          });
+          if (resp.status === 404 || resp.status === 405) {
+            resp = await fetchClinicaComSessao(`${API_URL}/agendamentos/${agId}`, {
+              method: "DELETE",
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            const detalhe =
+              typeof data.detail === "string"
+                ? data.detail
+                : Array.isArray(data.detail)
+                  ? data.detail.map((d) => d.msg).join(" ")
+                  : `Não foi possível cancelar a consulta (HTTP ${resp.status}).`;
+            throw new Error(detalhe);
+          }
+          houveAlteracao = true;
+          resultados.push({
+            tipo: "cancelamento",
+            raw: data,
+            texto: "• Consulta cancelada com sucesso.",
+          });
+          continue;
+        }
+
+        if (eRemarcar) {
+          const novaIso = montarDataHoraIso({
+            data_hora: args.nova_data_hora || args.data_hora,
+            data: args.nova_data || args.data,
+            horario: args.novo_horario || args.horario,
+          });
+          if (!novaIso) {
+            throw new Error("Nova data ou horário da remarcação inválidos ou ausentes.");
+          }
+
+          const resp = await fetchClinicaComSessao(`${API_URL}/agendamentos/${agId}/remarcar`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ data_hora: novaIso }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            const detalhe =
+              typeof data.detail === "string"
+                ? data.detail
+                : Array.isArray(data.detail)
+                  ? data.detail.map((d) => d.msg).join(" ")
+                  : `Não foi possível remarcar a consulta (HTTP ${resp.status}).`;
+            throw new Error(detalhe);
+          }
+          houveAlteracao = true;
+          const dtFmt = new Date(novaIso).toLocaleString("pt-BR");
+          resultados.push({
+            tipo: "remarcacao",
+            raw: data,
+            texto: `• Consulta remarcada para ${dtFmt}.`,
+          });
+          continue;
+        }
+      }
+
+      if (ePedidoAgendamento(pedido)) {
+        if (!pacienteId) {
+          throw new Error("Sessão inválida: faça login novamente antes de confirmar o agendamento.");
+        }
+        const profRaw = args.profissional_id || args.profissionalId;
+        if (!profRaw) {
+          throw new Error("Não foi possível identificar o profissional para o agendamento.");
+        }
+        const dataHoraIso = montarDataHoraIso(args);
+        if (!dataHoraIso) {
+          throw new Error("Data ou horário do agendamento inválidos ou ausentes.");
+        }
+
+        const pacienteUuid = normalizarUuid(pacienteId, "11111111-1111-4111-8111-");
+        const profissionalUuid = normalizarUuid(profRaw, "22222222-2222-4222-8222-");
+        const duracao = Number(args.duracao_minutos) || 30;
+        const modalidade =
+          String(args.modalidade || "presencial").toLowerCase() === "teleconsulta"
+            ? "teleconsulta"
+            : "presencial";
+
+        const resp = await fetchClinicaComSessao(`${API_URL}/agendamentos`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            paciente_id: pacienteUuid,
+            profissional_id: profissionalUuid,
+            data_hora: dataHoraIso,
+            duracao_minutos: duracao,
+            modalidade,
+          }),
+        });
+
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          const detalhe =
+            typeof data.detail === "string"
+              ? data.detail
+              : Array.isArray(data.detail)
+                ? data.detail.map((d) => d.msg).join(" ")
+                : `Não foi possível concluir o agendamento (HTTP ${resp.status}).`;
+          throw new Error(detalhe);
+        }
+
+        houveAlteracao = true;
+        const dt = data.data_hora ? new Date(data.data_hora).toLocaleString("pt-BR") : "";
+        const mod = data.modalidade === "teleconsulta" ? "Teleconsulta" : "Presencial";
+        resultados.push({
+          tipo: "agendamento",
+          raw: data,
+          texto: `• ${mod}${dt ? ` em ${dt}` : ""}`,
+        });
+      }
     }
 
-    const pacienteUuid = normalizarUuid(pacienteId, "11111111-1111-4111-8111-");
-    const criados = [];
-
-    for (const pedido of pedidosAgendamento) {
-      const args = pedido.argumentos || {};
-      const profRaw = args.profissional_id || args.profissionalId;
-      if (!profRaw) {
-        throw new Error("Não foi possível identificar o profissional para o agendamento.");
-      }
-
-      const dataHoraIso = montarDataHoraIso(args);
-      if (!dataHoraIso) {
-        throw new Error("Data ou horário do agendamento inválidos ou ausentes.");
-      }
-
-      const profissionalUuid = normalizarUuid(profRaw, "22222222-2222-4222-8222-");
-      const duracao = Number(args.duracao_minutos) || 30;
-      const modalidade =
-        String(args.modalidade || "presencial").toLowerCase() === "teleconsulta"
-          ? "teleconsulta"
-          : "presencial";
-
-      const resp = await fetchClinicaComSessao(`${API_URL}/agendamentos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          paciente_id: pacienteUuid,
-          profissional_id: profissionalUuid,
-          data_hora: dataHoraIso,
-          duracao_minutos: duracao,
-          modalidade,
-        }),
-      });
-
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        const detalhe =
-          typeof data.detail === "string"
-            ? data.detail
-            : Array.isArray(data.detail)
-              ? data.detail.map((d) => d.msg).join(" ")
-              : `Não foi possível concluir o agendamento (HTTP ${resp.status}).`;
-        throw new Error(detalhe);
-      }
-      criados.push(data);
-    }
-
-    if (criados.length > 0 && typeof window !== "undefined") {
+    if (houveAlteracao && typeof window !== "undefined") {
       window.dispatchEvent(
-        new CustomEvent("orientasaude:agendamento-criado", { detail: criados })
+        new CustomEvent("orientasaude:agendamento-criado", { detail: resultados })
       );
     }
 
-    return criados;
+    return resultados;
   };
 
   const responderConfirmacao = async (aprovado) => {
@@ -256,59 +351,71 @@ export default function ChatOrientaSaude() {
     const { token, pacienteId } = await obterDadosSessao();
 
     try {
-      let agendamentosCriados = [];
+      let acoesEfetivadas = [];
       if (aprovado) {
-        agendamentosCriados = await efetivarAgendamentosPendentes(pedidosAtuais, pacienteId);
+        acoesEfetivadas = await efetivarAcoesPendentes(pedidosAtuais, pacienteId);
       }
 
-      const resp = await fetchComTimeout(`${AGENTE_API_URL}/chat/confirmar`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          thread_id: threadId,
-          aprovado,
-          token_clinica: token,
-          agendamento_criado: agendamentosCriados[0] || null,
-        }),
-      });
+      const agendamentoCriado =
+        acoesEfetivadas.find((item) => item.tipo === "agendamento")?.raw || null;
 
-      const dados = await resp.json().catch(() => ({}));
+      let dados = {};
+      let respOk = false;
+      try {
+        const resp = await fetchComTimeout(
+          `${AGENTE_API_URL}/chat/confirmar`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              thread_id: threadId,
+              aprovado,
+              token_clinica: token,
+              agendamento_criado: agendamentoCriado,
+            }),
+          },
+          45000
+        );
+        respOk = resp.ok;
+        dados = await resp.json().catch(() => ({}));
+      } catch (confirmErr) {
+        if (acoesEfetivadas.length === 0) {
+          throw confirmErr;
+        }
+      }
+
       setPausaConfirmacao(null);
 
-      if (!resp.ok && agendamentosCriados.length === 0) {
+      if (acoesEfetivadas.length > 0) {
+        const resumo = acoesEfetivadas.map((item) => item.texto).join("\n");
+        const temAgendamento = acoesEfetivadas.some((item) => item.tipo === "agendamento");
+        const cabecalho = temAgendamento
+          ? "Consulta agendada com sucesso na clínica!"
+          : "Ação concluída com sucesso na clínica!";
+
         setHistorico((prev) => [
           ...prev,
           {
             autor: "agente",
-            texto: dados.detail || dados.resposta || `Erro ao processar confirmação (HTTP ${resp.status}).`,
+            texto: `${cabecalho}\n${resumo}`,
           },
         ]);
-        return;
-      }
-
-      if (agendamentosCriados.length > 0) {
-        const resumo = agendamentosCriados
-          .map((ag) => {
-            const dt = ag.data_hora ? new Date(ag.data_hora).toLocaleString("pt-BR") : "";
-            const mod = ag.modalidade === "teleconsulta" ? "Teleconsulta" : "Presencial";
-            return `• ${mod}${dt ? ` em ${dt}` : ""}${ag.id ? ` (ID: ${ag.id})` : ""}`;
-          })
-          .join("\n");
-
+      } else if (!respOk) {
         setHistorico((prev) => [
           ...prev,
           {
             autor: "agente",
-            texto: `Consulta agendada com sucesso na clínica!\n${resumo}`,
+            texto: dados.detail || dados.resposta || "Não foi possível concluir a confirmação.",
           },
         ]);
       } else {
         processarRespostaAgente(dados);
       }
     } catch (err) {
+      setPausaConfirmacao(null);
       const msg =
         err?.name === "AbortError"
-          ? "Tempo esgotado ao confirmar a ação. Verifique sua conexão e tente novamente."
+          ? "Tempo esgotado ao confirmar a ação. Verifique sua aba de consultas antes de tentar novamente para não duplicar."
           : err?.message || "Erro ao processar a confirmação do agendamento.";
       setHistorico((prev) => [...prev, { autor: "agente", texto: msg }]);
     } finally {

@@ -12,6 +12,7 @@ import {
   listarEspecialidades,
   listarProfissionais,
 } from "../services/profissionaisApi.js";
+import { resolverUuidProfissional } from "../utils/profissionalUuid.js";
 import {
   garantirSessaoValida,
   lerPayload,
@@ -644,9 +645,16 @@ export default function Portal() {
 
   const mapaProfissionais = useMemo(() => {
     const mapa = new Map();
-    profissionais.forEach((p) => {
+    profissionais.forEach((p, idx) => {
       mapa.set(String(p.id), p);
-      mapa.set(normalizarUuid(p.id, "22222222-2222-4222-8222-"), p);
+      mapa.set(
+        normalizarUuid(p.id, "22222222-2222-4222-8222-").toLowerCase(),
+        p
+      );
+      const uuidResolvido = resolverUuidProfissional(p, idx);
+      if (uuidResolvido) {
+        mapa.set(String(uuidResolvido).toLowerCase(), p);
+      }
     });
     return mapa;
   }, [profissionais]);
@@ -729,6 +737,12 @@ export default function Portal() {
     carregarConsultas();
     carregarPrescricoes();
     carregarCatalogosProfissionais();
+
+    const aoCriarAgendamentoChat = () => {
+      carregarConsultas();
+      setAbaConsultas("proximas");
+    };
+    window.addEventListener("orientasaude:agendamento-criado", aoCriarAgendamentoChat);
   }, []);
 
   useEffect(() => {
@@ -881,7 +895,13 @@ export default function Portal() {
   );
 
   function nomeDoProfissional(profId) {
-    const prof = mapaProfissionais.get(String(profId));
+    const chave = String(profId || "").trim();
+    const prof =
+      mapaProfissionais.get(chave) ||
+      mapaProfissionais.get(chave.toLowerCase()) ||
+      mapaProfissionais.get(
+        normalizarUuid(chave, "22222222-2222-4222-8222-").toLowerCase()
+      );
     if (!prof) return "Profissional da clínica";
     const esp =
       Array.isArray(prof.especialidades) && prof.especialidades.length > 0
