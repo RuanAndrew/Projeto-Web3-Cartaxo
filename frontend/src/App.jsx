@@ -13,9 +13,12 @@ import { ToastProvider } from "./components/ToastProvider.jsx";
 import ChatOrientaSaude from "./components/ChatOrientaSaude.jsx";
 import { API_URL } from "./config/env.js";
 import {
+  EVENTO_SESSAO_EXPIRADA,
+  garantirSessaoValida,
   lerPayload,
   obterToken,
   removerSessao,
+  removerToken,
 } from "./utils/auth.js";
 
 import Login from "./pages/Login.jsx";
@@ -63,14 +66,28 @@ function RotaProtegida({ perfisPermitidos, children }) {
   const token = obterToken();
   const payload = token ? lerPayload(token) : null;
   const perfilAtual = payload?.perfil ? String(payload.perfil).toUpperCase() : null;
+  const perfisKey = perfisPermitidos.join(",");
 
   const [validandoBackend, setValidandoBackend] = useState(true);
   const [sessaoValidaBackend, setSessaoValidaBackend] = useState(true);
+  const [sessaoExpirada, setSessaoExpirada] = useState(false);
 
   const autorizadoLocal =
     Boolean(token) &&
     Boolean(perfilAtual) &&
     perfisPermitidos.includes(perfilAtual);
+
+  useEffect(() => {
+    function aoExpirarSessao() {
+      setSessaoExpirada(true);
+      setSessaoValidaBackend(false);
+      setValidandoBackend(false);
+    }
+    window.addEventListener(EVENTO_SESSAO_EXPIRADA, aoExpirarSessao);
+    return () => {
+      window.removeEventListener(EVENTO_SESSAO_EXPIRADA, aoExpirarSessao);
+    };
+  }, []);
 
   useEffect(() => {
     let ativo = true;
@@ -80,12 +97,27 @@ function RotaProtegida({ perfisPermitidos, children }) {
         return;
       }
       try {
-        const resp = await fetch(`${API_URL}/auth/validate`, {
-          headers: { Authorization: `Bearer ${token}` },
+        let tokenAtual = token;
+        let resp = await fetch(`${API_URL}/auth/validate`, {
+          headers: { Authorization: `Bearer ${tokenAtual}` },
         });
         if (!ativo) return;
+
+        if (resp.status === 401) {
+          removerToken();
+          tokenAtual = await garantirSessaoValida();
+          if (!ativo) return;
+          if (tokenAtual) {
+            resp = await fetch(`${API_URL}/auth/validate`, {
+              headers: { Authorization: `Bearer ${tokenAtual}` },
+            });
+            if (!ativo) return;
+          }
+        }
+
         if (!resp.ok) {
           removerSessao();
+          setSessaoExpirada(true);
           setSessaoValidaBackend(false);
         } else {
           const dados = await resp.json();
@@ -93,6 +125,7 @@ function RotaProtegida({ perfisPermitidos, children }) {
           if (!dados?.valido || !perfisPermitidos.includes(perfilServidor)) {
             setSessaoValidaBackend(false);
           } else {
+            setSessaoExpirada(false);
             setSessaoValidaBackend(true);
           }
         }
@@ -107,7 +140,7 @@ function RotaProtegida({ perfisPermitidos, children }) {
     return () => {
       ativo = false;
     };
-  }, [autorizadoLocal, token, location.pathname, perfisPermitidos]);
+  }, [autorizadoLocal, token, location.pathname, perfisKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const infoAlvo = ABA_LOGIN_POR_PERFIL[perfisPermitidos[0]] || {
     role: "doctor",
@@ -121,7 +154,9 @@ function RotaProtegida({ perfisPermitidos, children }) {
         replace
         state={{
           requiredRole: infoAlvo.role,
-          aviso: `Autenticação necessária: faça login com uma conta de ${infoAlvo.nome} para acessar esta área.`,
+          aviso: sessaoExpirada
+            ? "Sua sessão expirou ou foi encerrada. Faça login novamente."
+            : `Autenticação necessária: faça login com uma conta de ${infoAlvo.nome} para acessar esta área.`,
         }}
       />
     );

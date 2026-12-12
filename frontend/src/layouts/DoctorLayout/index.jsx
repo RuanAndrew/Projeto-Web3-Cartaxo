@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { sair } from "../../services/autenticacao.js";
 import { obterUsuario } from "../../utils/auth.js";
 import { useToast } from "../../components/ToastProvider.jsx";
@@ -99,7 +99,15 @@ export default function DoctorLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { showToast } = useToast();
   const location = useLocation();
+  const navigate = useNavigate();
   const usuario = obterUsuario();
+
+  async function handleSair(event) {
+    event.preventDefault();
+    setMenuOpen(false);
+    await sair();
+    navigate("/", { replace: true });
+  }
   const nomeBruto = usuario?.nome || "";
   const nomeExibicao = nomeBruto || "Profissional de Saúde";
   const iniciais = obterIniciais(nomeExibicao);
@@ -223,9 +231,7 @@ export default function DoctorLayout() {
           <Link
             className="sidebar-logout"
             to="/"
-            onClick={() => {
-              sair();
-            }}
+            onClick={handleSair}
           >
             <svg
               viewBox="0 0 24 24"

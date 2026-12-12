@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { sair } from "../../services/autenticacao.js";
 import { obterUsuario } from "../../utils/auth.js";
 
@@ -42,11 +42,48 @@ const adminNavigation = [
       </svg>
     ),
   },
+  {
+    label: "Profissionais",
+    path: "/admin/profissionais",
+    icon: (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" />
+        <path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />
+        <path d="M12 14v4" />
+        <path d="M10 16h4" />
+      </svg>
+    ),
+  },
+  {
+    label: "Especialidades",
+    path: "/admin/especialidades",
+    icon: (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+      </svg>
+    ),
+  },
 ];
 
 const TITLES = {
   "/admin/cadastro": "Cadastro de Usuários e Acessos",
   "/admin/usuarios": "Usuários Cadastrados",
+  "/admin/profissionais": "Profissionais de Saúde",
+  "/admin/especialidades": "Especialidades Clínicas",
 };
 
 function obterIniciais(nome = "") {
@@ -59,7 +96,15 @@ function obterIniciais(nome = "") {
 export default function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const usuario = obterUsuario();
+
+  async function handleSair(event) {
+    event.preventDefault();
+    setMenuOpen(false);
+    await sair();
+    navigate("/", { replace: true });
+  }
   const nomeExibicao = usuario?.nome || "Administrador";
   const iniciais = obterIniciais(nomeExibicao);
 
@@ -136,9 +181,7 @@ export default function AdminLayout() {
           <Link
             className="sidebar-logout"
             to="/"
-            onClick={() => {
-              sair();
-            }}
+            onClick={handleSair}
           >
             <svg
               viewBox="0 0 24 24"

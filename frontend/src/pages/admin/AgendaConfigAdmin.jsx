@@ -39,6 +39,10 @@ import {
   resolverUuidProfissional,
 } from "../../utils/profissionalUuid.js";
 
+const LABEL_POR_DIA = Object.fromEntries(
+  DIAS_SEMANA.map((d) => [d.value, d.label])
+);
+
 function obterNomePaciente(pac) {
   return String(pac?.nome_completo || pac?.nome || "").trim();
 }

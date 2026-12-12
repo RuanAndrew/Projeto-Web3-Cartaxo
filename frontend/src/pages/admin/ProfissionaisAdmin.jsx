@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 
 import Btn from "../../components/Btn.jsx";
 import Card from "../../components/Card.jsx";
@@ -8,6 +7,7 @@ import {
   alterarStatusProfissional,
   associarEspecialidades,
   atualizarProfissional,
+  criarProfissional,
   desassociarEspecialidades,
   listarEspecialidades,
   listarProfissionais,
@@ -25,7 +25,6 @@ function iniciais(nome = "") {
 
 export default function ProfissionaisAdmin() {
   const { showToast } = useToast();
-  const navigate = useNavigate();
 
   const [profissionais, setProfissionais] = useState([]);
   const [especialidades, setEspecialidades] = useState([]);
@@ -119,6 +118,8 @@ export default function ProfissionaisAdmin() {
         await atualizarProfissional(editando.id, {
           nome: nome.trim(),
           documento_registro: documentoRegistro.trim(),
+          telefone: telefone.trim() || null,
+          email_contato: emailContato.trim() || null,
           ativo,
         });
 
@@ -140,6 +141,8 @@ export default function ProfissionaisAdmin() {
         await criarProfissional({
           nome: nome.trim(),
           documento_registro: documentoRegistro.trim(),
+          telefone: telefone.trim() || null,
+          email_contato: emailContato.trim() || null,
           ativo,
           especialidade_ids: especialidadesSelecionadas,
         });
@@ -225,6 +228,36 @@ export default function ProfissionaisAdmin() {
                 maxLength={50}
                 value={documentoRegistro}
                 onChange={(e) => setDocumentoRegistro(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label className="form-label" htmlFor="prof-email">
+                E-mail de contato / vínculo (opcional)
+              </label>
+              <input
+                id="prof-email"
+                type="email"
+                className="form-input"
+                placeholder="Ex.: dr.nome@clinica.dev"
+                maxLength={150}
+                value={emailContato}
+                onChange={(e) => setEmailContato(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label className="form-label" htmlFor="prof-telefone">
+                Telefone (opcional)
+              </label>
+              <input
+                id="prof-telefone"
+                type="tel"
+                className="form-input"
+                placeholder="Ex.: (81) 99999-9999"
+                maxLength={30}
+                value={telefone}
+                onChange={(e) => setTelefone(e.target.value)}
               />
             </div>
 
@@ -402,18 +435,6 @@ export default function ProfissionaisAdmin() {
                   </div>
 
                   <div className="admin-row-actions">
-                    <Btn
-                      variant="secondary"
-                      size="small"
-                      onClick={() =>
-                        navigate(
-                          `/admin/agenda?profissional=${prof.id}`
-                        )
-                      }
-                    >
-                      Agenda
-                    </Btn>
-
                     <Btn
                       variant="outline"
                       size="small"

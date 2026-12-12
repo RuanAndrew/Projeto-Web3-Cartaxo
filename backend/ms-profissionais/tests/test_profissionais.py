@@ -160,3 +160,39 @@ class TestSegurancaProfissionais:
             json={"nome": "Dr. Teste", "documento_registro": "CRM-9999"},
         )
         assert resp_post_403.status_code == 403
+
+    def test_bloqueia_disponibilidades_sem_token_e_paciente_na_escrita(self, client):
+        from src.core.security import UsuarioAutenticado, exigir_equipe_clinica, obter_usuario_atual
+        from src.main import app
+
+        criado = client.post(
+            "/profissionais",
+            json={"nome": "Dra. Agenda", "documento_registro": "CRM-DISP-1"},
+        ).json()
+        prof_id = criado["id"]
+
+        app.dependency_overrides.pop(obter_usuario_atual, None)
+        app.dependency_overrides.pop(exigir_equipe_clinica, None)
+
+        assert client.get(f"/profissionais/{prof_id}/disponibilidades").status_code == 401
+        assert client.post(
+            f"/profissionais/{prof_id}/disponibilidades",
+            json={"dia_semana": "SEGUNDA", "horario_inicio": "08:00", "horario_fim": "09:00"},
+        ).status_code == 401
+        assert client.put(
+            f"/profissionais/{prof_id}/disponibilidades",
+            json=[],
+        ).status_code == 401
+
+        app.dependency_overrides[obter_usuario_atual] = lambda: UsuarioAutenticado(
+            id="pac-1", perfil="PACIENTE"
+        )
+        assert client.get(f"/profissionais/{prof_id}/disponibilidades").status_code == 200
+        assert client.post(
+            f"/profissionais/{prof_id}/disponibilidades",
+            json={"dia_semana": "SEGUNDA", "horario_inicio": "08:00", "horario_fim": "09:00"},
+        ).status_code == 403
+        assert client.put(
+            f"/profissionais/{prof_id}/disponibilidades",
+            json=[],
+        ).status_code == 403

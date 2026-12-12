@@ -25,6 +25,9 @@ class _ScalarResult:
     def all(self):
         return list(self._items)
 
+    def first(self):
+        return self._items[0] if self._items else None
+
 
 class FakeAsyncDB:
     def __init__(self):
@@ -323,3 +326,86 @@ async def test_autocadastro_desfaz_conta_se_criacao_ficha_falhar(
     )
     assert resp.status_code == 503
     assert len(fake_db.usuarios) == 0
+
+
+@pytest.mark.asyncio
+async def test_atualizar_status_inativa_e_revoga_sessoes(
+    client: AsyncClient, fake_db: FakeAsyncDB, sessoes_mock
+):
+    from src.api.dependencies import obter_usuario_atual
+
+    admin = Usuario(
+        id=uuid.uuid4(),
+        nome="Admin",
+        email="admin@clinica.dev",
+        cpf=None,
+        senha_hash=hash_senha("admin123"),
+        perfil=PerfilUsuario.ADMIN,
+        status=StatusUsuario.ATIVO,
+        permissao_especial=False,
+        criado_em=datetime.now(timezone.utc),
+        atualizado_em=datetime.now(timezone.utc),
+    )
+    alvo = Usuario(
+        id=uuid.uuid4(),
+        nome="Paciente Alvo",
+        email="alvo@clinica.dev",
+        cpf="12345678909",
+        senha_hash=hash_senha("senha123"),
+        perfil=PerfilUsuario.PACIENTE,
+        status=StatusUsuario.ATIVO,
+        permissao_especial=False,
+        criado_em=datetime.now(timezone.utc),
+        atualizado_em=datetime.now(timezone.utc),
+    )
+    fake_db.usuarios.extend([admin, alvo])
+    app.dependency_overrides[obter_usuario_atual] = lambda: admin
+
+    resp_auto = await client.patch(
+        f"/auth/usuarios/{admin.id}/status",
+        json={"status": "INATIVO"},
+    )
+    assert resp_auto.status_code == 400
+
+    resp_ok = await client.patch(
+        f"/auth/usuarios/{alvo.id}/status",
+        json={"status": "INATIVO"},
+    )
+    assert resp_ok.status_code == 200
+    assert resp_ok.json()["status"] == "INATIVO"
+    assert str(alvo.id) in sessoes_mock["revogados_usuario"]
+
+
+@pytest.mark.asyncio
+async def test_alterar_propria_senha_revoga_refresh_tokens(
+    client: AsyncClient, fake_db: FakeAsyncDB, sessoes_mock
+):
+    from src.api.dependencies import obter_usuario_atual
+    from src.core.security import criar_token_acesso
+
+    usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Paciente Senha",
+        email="senha@clinica.dev",
+        cpf="52998224725",
+        senha_hash=hash_senha("SenhaAntiga123"),
+        perfil=PerfilUsuario.PACIENTE,
+        status=StatusUsuario.ATIVO,
+        permissao_especial=False,
+        criado_em=datetime.now(timezone.utc),
+        atualizado_em=datetime.now(timezone.utc),
+    )
+    fake_db.usuarios.append(usuario)
+    access_token, _, _ = criar_token_acesso(usuario)
+    app.dependency_overrides[obter_usuario_atual] = lambda: usuario
+
+    resp = await client.patch(
+        "/auth/me",
+        headers={"Authorization": f"Bearer {access_token}"},
+        json={
+            "senha_atual": "SenhaAntiga123",
+            "nova_senha": "SenhaNova456",
+        },
+    )
+    assert resp.status_code == 200
+    assert str(usuario.id) in sessoes_mock["revogados_usuario"]

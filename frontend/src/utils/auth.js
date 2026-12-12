@@ -5,6 +5,14 @@ const CHAVE_REFRESH = "clinica.refresh";
 const CHAVE_PERFIL = "clinica.perfil";
 const CHAVE_USUARIO = "clinica.usuario";
 
+export const EVENTO_SESSAO_EXPIRADA = "clinica:sessao-expirada";
+
+function notificarSessaoExpirada() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(EVENTO_SESSAO_EXPIRADA));
+  }
+}
+
 export function tokenExpirado(token) {
   if (!token) return true;
   const payload = lerPayload(token);
@@ -115,6 +123,7 @@ export async function garantirSessaoValida() {
     }
 
     removerSessao();
+    notificarSessaoExpirada();
     return null;
   })().finally(() => {
     promessaRenovacao = null;

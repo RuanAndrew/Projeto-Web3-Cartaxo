@@ -1,5 +1,5 @@
-﻿import { useEffect, useMemo, useState } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { sair } from "../../services/autenticacao.js";
 import { lerPayload, obterToken } from "../../utils/auth.js";
 
@@ -15,7 +15,14 @@ function extrairIniciais(nomeCompleto = "") {
 }
 
 export default function PatientLayout() {
+  const navigate = useNavigate();
   const [nomePaciente, setNomePaciente] = useState("");
+
+  async function handleSair(event) {
+    event.preventDefault();
+    await sair();
+    navigate("/", { replace: true });
+  }
 
   useEffect(() => {
     let ativo = true;
@@ -105,7 +112,7 @@ export default function PatientLayout() {
               Meu perfil
             </NavLink>
 
-            <Link to="/" className="patient-logout" onClick={() => { sair(); }}>
+            <Link to="/" className="patient-logout" onClick={handleSair}>
               Sair <span aria-hidden="true">↗</span>
             </Link>
           </nav>

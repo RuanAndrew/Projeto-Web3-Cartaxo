@@ -34,6 +34,23 @@ import {
   resolverUuidProfissional,
 } from "../../utils/profissionalUuid.js";
 
+const NOMES_MESES = [
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+];
+
+const CABECALHO_SEMANA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+
 function obterNomePaciente(pac) {
   return String(pac?.nome_completo || pac?.nome || "").trim();
 }

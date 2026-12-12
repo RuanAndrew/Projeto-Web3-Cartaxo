@@ -1,4 +1,4 @@
-﻿import { API_URL } from "../config/env.js";
+import { API_URL } from "../config/env.js";
 import { ApiError, mensagemPorStatus } from "../utils/api.js";
 import {
   garantirSessaoValida,
@@ -82,11 +82,17 @@ export async function entrar(email, senha) {
   return sessao;
 }
 
-export async function ativarPrimeiroAcesso({ cpf, email, senha }) {
+export async function ativarPrimeiroAcesso({
+  cpf,
+  data_nascimento,
+  email,
+  senha,
+}) {
   const sessao = await requestJson("/auth/primeiro-acesso", {
     method: "POST",
     corpo: {
       cpf: cpf.replace(/\D/g, ""),
+      data_nascimento,
       email: email.trim().toLowerCase(),
       senha,
     },
@@ -130,18 +136,19 @@ export async function autocadastrarPaciente({
 export async function sair() {
   const token = obterToken();
   const refresh = obterRefreshToken();
-  if (token) {
-    try {
+  try {
+    if (token) {
       await requestJson("/auth/logout", {
         method: "POST",
         corpo: { refresh_token: refresh },
         token,
       });
-    } catch {
-      removerSessao();
     }
+  } catch {
+    /* garante encerramento local mesmo se o servidor não responder */
+  } finally {
+    removerSessao();
   }
-  removerSessao();
 }
 
 export async function listarUsuarios(filtros = {}) {

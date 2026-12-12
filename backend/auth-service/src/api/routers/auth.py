@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -124,10 +124,10 @@ async def atualizar_status_usuario(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="UsuÃ¡rio nÃ£o encontrado.",
         )
-    if usuario.id == admin.id and dados.status == StatusUsuario.INATIVO:
+    if usuario.id == usuario_autorizado.id and dados.status == StatusUsuario.INATIVO:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="VocÃª nÃ£o pode inativar a sua prÃ³pria conta de administrador.",
+            detail="Você não pode inativar a sua própria conta.",
         )
 
     usuario.status = dados.status
@@ -137,6 +137,8 @@ async def atualizar_status_usuario(
         else None
     )
     await db.commit()
+    if dados.status == StatusUsuario.INATIVO:
+        await revogar_todos_refresh_usuario(str(usuario.id))
     await db.refresh(usuario)
     return UsuarioOut.model_validate(usuario)
 
@@ -154,10 +156,11 @@ async def redefinir_senha_usuario(
     if usuario is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="UsuÃ¡rio nÃ£o encontrado.",
+            detail="Usuário não encontrado.",
         )
     usuario.senha_hash = hash_senha(dados.senha)
     await db.commit()
+    await revogar_todos_refresh_usuario(str(usuario.id))
     await db.refresh(usuario)
     return UsuarioOut.model_validate(usuario)
 
@@ -195,10 +198,14 @@ async def login(
     return _para_sessao_out(usuario, access, vida_segundos, refresh)
 
 def _gerar_token_servico() -> str:
+    agora = datetime.now(timezone.utc)
     payload = {
         "sub": str(uuid.uuid4()),
+        "jti": str(uuid.uuid4()),
         "role": "admin",
         "perfil": "ADMIN",
+        "iat": int(agora.timestamp()),
+        "exp": int((agora + timedelta(minutes=2)).timestamp()),
     }
     return jwt.encode(
         payload,
@@ -212,7 +219,7 @@ async def primeiro_acesso_paciente(
     dados: PrimeiroAcessoIn,
     db: AsyncSession = Depends(get_db),
 ) -> SessaoOut:
-    # 1. Verifica se jÃ¡ existe conta no auth-service com esse CPF ou e-mail
+    # 1. Verifica se já existe conta no auth-service com esse CPF ou e-mail
     existente = (
         await db.execute(
             select(Usuario).where(
@@ -222,7 +229,7 @@ async def primeiro_acesso_paciente(
                 )
             )
         )
-    ).scalar_one_or_none()
+    ).scalars().first()
 
     if existente is not None:
         raise HTTPException(
@@ -340,7 +347,7 @@ async def autocadastro_paciente(
     email_limpo = dados.email.strip().lower()
     nome_limpo = dados.nome_completo.strip()
 
-    # 1. Verifica se jÃ¡ existe conta no auth-service com esse CPF ou e-mail
+    # 1. Verifica se já existe conta no auth-service com esse CPF ou e-mail
     existente = (
         await db.execute(
             select(Usuario).where(
@@ -350,7 +357,7 @@ async def autocadastro_paciente(
                 )
             )
         )
-    ).scalar_one_or_none()
+    ).scalars().first()
 
     if existente is not None:
         raise HTTPException(
@@ -537,12 +544,15 @@ async def atualizar_meu_perfil(
 
     await db.refresh(usuario)
 
-    # Revoga o access_token anterior e emite uma nova sessÃ£o com os dados atualizados
+    # Revoga o access_token anterior (e todos os refresh tokens se alterou a senha)
     try:
         claims = decodificar_token(cred.credentials)
         await revogar_token_acesso(claims["jti"], claims["exp"])
     except (JWTError, KeyError):
         pass
+
+    if trocou_senha:
+        await revogar_todos_refresh_usuario(str(usuario.id))
 
     access, _jti, vida_segundos = criar_token_acesso(usuario)
     refresh = gerar_refresh_token()

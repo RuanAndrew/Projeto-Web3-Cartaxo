@@ -54,6 +54,7 @@ def _validar_sem_conflito(novo: DisponibilidadeBase, existentes: Iterable[Dispon
 # --------------------------------------------------------------------------- #
 @router.get(
     "/profissionais/{profissional_id}/disponibilidades",
+    dependencies=[Depends(obter_usuario_atual)],
     response_model=list[DisponibilidadeRead],
 )
 def listar_disponibilidades(profissional_id: int, db: Session = Depends(get_db)):
@@ -63,6 +64,7 @@ def listar_disponibilidades(profissional_id: int, db: Session = Depends(get_db))
 
 @router.post(
     "/profissionais/{profissional_id}/disponibilidades",
+    dependencies=[Depends(exigir_equipe_clinica)],
     response_model=DisponibilidadeRead,
     status_code=status.HTTP_201_CREATED,
 )
@@ -80,6 +82,7 @@ def adicionar_disponibilidade(
 
 @router.put(
     "/profissionais/{profissional_id}/disponibilidades",
+    dependencies=[Depends(exigir_equipe_clinica)],
     response_model=list[DisponibilidadeRead],
 )
 def substituir_disponibilidades(
