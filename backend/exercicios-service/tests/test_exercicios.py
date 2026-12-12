@@ -160,9 +160,23 @@ async def test_inativar_tira_a_prescricao_da_listagem_padrao(client, login):
     assert len(todas.json()) == 1
 
 
-async def test_nao_existe_exclusao(client, login):
-    _, _, prescricao = await _prescrever(client, login)
-    assert (await client.delete(f"/exercicios/prescricoes/{prescricao['id']}")).status_code == 405
+async def test_profissional_responsavel_exclui_prescricao(client, login):
+    profissional, _, prescricao = await _prescrever(client, login)
+    url = f"/exercicios/prescricoes/{prescricao['id']}"
+
+    # Paciente realiza um registro antes da exclusão (testa limpeza em cascata)
+    login("PACIENTE", token=TOKEN_PACIENTE)
+    assert (await client.post(f"{url}/registros", json={"nivel_dor": 1})).status_code == 201
+    assert (await client.delete(url)).status_code == 403
+
+    # Outro profissional não pode excluir
+    login("PROFISSIONAL")
+    assert (await client.delete(url)).status_code == 403
+
+    # O profissional responsável exclui com sucesso
+    login("PROFISSIONAL", user_id=profissional)
+    assert (await client.delete(url)).status_code == 204
+    assert (await client.get(url)).status_code == 404
 
 
 # ---------- registros de realizacao (autodeclarados) ----------

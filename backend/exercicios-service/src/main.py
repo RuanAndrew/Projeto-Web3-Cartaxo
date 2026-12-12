@@ -2,7 +2,7 @@ import logging
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Response
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.security import UsuarioAutenticado, exigir_perfil
@@ -223,6 +223,34 @@ async def alterar_prescricao(
     await db.commit()
     exercicio = await db.get(Exercicio, prescricao.exercicio_id)
     return _saida_prescricao(prescricao, exercicio)
+
+
+@app.delete(
+    "/exercicios/prescricoes/{prescricao_id}",
+    status_code=204,
+    tags=["prescricoes"],
+)
+async def excluir_prescricao(
+    prescricao_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    usuario: UsuarioAutenticado = Depends(somente_profissional),
+):
+    """Permite ao profissional responsável excluir a prescrição do paciente."""
+    prescricao = await _obter_prescricao(db, prescricao_id)
+    if prescricao.profissional_id != usuario.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Apenas o profissional responsável pode excluir a prescrição.",
+        )
+
+    await db.execute(
+        delete(RegistroRealizacao).where(
+            RegistroRealizacao.prescricao_id == prescricao.id
+        )
+    )
+    await db.delete(prescricao)
+    await db.commit()
+    return Response(status_code=204)
 
 
 # --------------------------------------------------------------------------- #

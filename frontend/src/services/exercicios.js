@@ -29,6 +29,10 @@ export function atualizarPrescricao(prescricaoId, dados) {
   return apiPatch(`/exercicios/prescricoes/${prescricaoId}`, dados);
 }
 
+export function removerPrescricao(prescricaoId) {
+  return apiDelete(`/exercicios/prescricoes/${prescricaoId}`);
+}
+
 export function listarRealizacoes(prescricaoId, opcoes) {
   return apiGet(`/exercicios/prescricoes/${prescricaoId}/registros`, opcoes);
 }
