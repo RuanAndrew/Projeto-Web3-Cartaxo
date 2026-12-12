@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 
 import Card from "../components/Card.jsx";
 import Btn from "../components/Btn.jsx";
@@ -14,7 +13,6 @@ function rotuloDoTipo(contentType) {
 }
 
 export default function Receitas() {
-  const navigate = useNavigate();
   const { showToast } = useToast();
   const pacienteId = obterPacienteId();
 
@@ -72,20 +70,6 @@ export default function Receitas() {
 
   return (
     <div className="patient-page-stack">
-      <section className="page-heading">
-        <div>
-          <span className="eyebrow">SEU ESPAÇO DE CUIDADO</span>
-          <h2 className="page-title">Minhas receitas</h2>
-          <p className="page-subtitle">
-            Receitas liberadas pelo seu profissional de saúde.
-          </p>
-        </div>
-
-        <Btn variant="secondary" onClick={() => navigate("/portal")}>
-          ← Voltar
-        </Btn>
-      </section>
-
       <Card
         title="Receitas disponíveis"
         description="Os links de abertura são temporários, por segurança."

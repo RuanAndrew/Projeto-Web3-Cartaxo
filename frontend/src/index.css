@@ -11106,3 +11106,519 @@ p {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =========================================================
+   PORTAL DO PACIENTE — MEUS EXERCÍCIOS (RESPONSIVO & CONFIRMAÇÃO EM 2 PASSOS)
+   ========================================================= */
+
+.pex-page {
+  gap: 22px;
+}
+
+.pex-summary-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px 24px;
+  background: linear-gradient(125deg, #ffffff 0%, #f3f7ff 100%);
+  border: 1px solid #e2eaf8;
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  flex-wrap: wrap;
+}
+
+.pex-summary-main {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.pex-icon-blue {
+  color: var(--color-primary);
+  background: #e7edff;
+}
+
+.pex-summary-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pex-summary-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pex-summary-title-row strong {
+  font-size: 1rem;
+  color: #1e2b45;
+}
+
+.pex-progress-pct {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  background: #e7edff;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.pex-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #dfe7f6;
+  overflow: hidden;
+}
+
+.pex-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #315fe8 0%, #5882ff 100%);
+  transition: width 0.25s ease;
+}
+
+.pex-progress-fill-complete {
+  background: linear-gradient(90deg, #148568 0%, #24a987 100%);
+}
+
+.pex-summary-copy small {
+  font-size: 0.82rem;
+  color: var(--color-muted);
+}
+
+.pex-summary-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pex-filter-tabs {
+  display: inline-flex;
+  background: #eef2fa;
+  border: 1px solid #d9e2f2;
+  border-radius: 10px;
+  padding: 3px;
+}
+
+.pex-filter-tabs button {
+  border: none;
+  background: transparent;
+  color: #55637d;
+  font-size: 0.82rem;
+  font-weight: 650;
+  padding: 6px 12px;
+  border-radius: 8px;
+  transition: all 0.15s ease;
+}
+
+.pex-filter-tabs button:hover {
+  color: #22304a;
+}
+
+.pex-filter-tabs button.active {
+  background: #ffffff;
+  color: var(--color-primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.pex-search-field {
+  min-width: 210px;
+  background: #ffffff;
+}
+
+/* Grade de cartões verticais (nunca espreme o texto ao lado dos botões) */
+.pex-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.pex-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #e2e9f5;
+  border-radius: 16px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.025);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.pex-card:hover {
+  border-color: #c5d4ef;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+}
+
+.pex-card-done {
+  background: linear-gradient(180deg, #f6fcf9 0%, #ffffff 95px);
+  border-color: #bfe4d8;
+}
+
+.pex-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pex-card-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pex-order-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #edf2ff;
+  color: var(--color-primary);
+  font-size: 0.82rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.pex-order-badge-done {
+  background: var(--color-green-soft);
+  color: var(--color-green);
+  font-size: 0.95rem;
+}
+
+.pex-title-wrap {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pex-card-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #1a263d;
+  line-height: 1.35;
+}
+
+.pex-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pex-freq-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: #2f4782;
+  background: #eef3ff;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.pex-history-count {
+  font-size: 0.76rem;
+  color: var(--color-muted);
+  font-weight: 500;
+}
+
+.pex-pill-pending {
+  background: #f1f5fb;
+  color: #4b5b78;
+  border: 1px solid #dce4f2;
+  flex-shrink: 0;
+}
+
+/* Bloco de instruções em largura total com leitura confortável */
+.pex-instructions-box {
+  background: #f8fafd;
+  border: 1px solid #e9eff8;
+  border-left: 3px solid #b8cbf5;
+  border-radius: 11px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pex-card-done .pex-instructions-box {
+  border-left-color: #7ccab1;
+}
+
+.pex-instructions-text {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #42516b;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.pex-instructions-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pex-expand-btn {
+  align-self: flex-start;
+  border: none;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 0.8rem;
+  font-weight: 650;
+  padding: 2px 0 0;
+}
+
+.pex-expand-btn:hover {
+  text-decoration: underline;
+}
+
+/* Painel de confirmação em 2 passos */
+.pex-confirm-panel {
+  background: #f4f7ff;
+  border: 1px solid #c7d7fb;
+  border-radius: 12px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.pex-confirm-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pex-confirm-head strong {
+  font-size: 0.88rem;
+  color: #1c2c4c;
+}
+
+.pex-confirm-head small {
+  font-size: 0.78rem;
+  color: #556581;
+}
+
+.pex-pain-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pex-pain-chip {
+  border: 1px solid #cbd7ee;
+  background: #ffffff;
+  color: #3a4a66;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  transition: all 0.15s ease;
+}
+
+.pex-pain-chip:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.pex-pain-chip-active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.pex-pain-chip-active:hover {
+  color: #ffffff;
+}
+
+.pex-obs-input {
+  width: 100%;
+  border: 1px solid #cad6ec;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 0.82rem;
+  background: #ffffff;
+  color: var(--color-text);
+}
+
+.pex-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Painel para desfazer registro acidental */
+.pex-undo-panel {
+  background: #fff8f9;
+  border: 1px solid #f3c6cd;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.pex-undo-panel span {
+  font-size: 0.84rem;
+  color: #712633;
+  font-weight: 550;
+  line-height: 1.45;
+}
+
+/* Rodapé de ações do cartão */
+.pex-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #edf2f9;
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+
+.pex-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pex-video-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--color-primary);
+  background: #f0f4ff;
+  border: 1px solid #d5e1fc;
+  padding: 6px 12px;
+  border-radius: 9px;
+  transition: all 0.15s ease;
+}
+
+.pex-video-link:hover {
+  background: #e1ebff;
+  border-color: #b7ccfa;
+}
+
+.pex-no-video-hint {
+  font-size: 0.78rem;
+  color: var(--color-muted);
+}
+
+.pex-done-timestamp {
+  font-size: 0.77rem;
+  color: var(--color-green);
+  font-weight: 600;
+}
+
+.pex-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.pex-undo-trigger {
+  border: 1px solid #d5dfef;
+  background: #ffffff;
+  color: #4f5f7a;
+  font-size: 0.8rem;
+  font-weight: 650;
+  padding: 6px 12px;
+  border-radius: 9px;
+  transition: all 0.15s ease;
+}
+
+.pex-undo-trigger:hover:not(:disabled) {
+  border-color: var(--color-red);
+  color: var(--color-red);
+  background: #fff5f7;
+}
+
+@media (max-width: 900px) {
+  .pex-cards-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pex-summary-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pex-summary-controls {
+    justify-content: space-between;
+  }
+
+  .pex-search-field {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 540px) {
+  .pex-card {
+    padding: 16px;
+  }
+
+  .pex-card-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pex-filter-tabs {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .pex-filter-tabs button {
+    flex: 1;
+    text-align: center;
+    padding: 6px 8px;
+  }
+
+  .pex-card-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pex-footer-right {
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  .pex-footer-right .btn,
+  .pex-undo-trigger {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+}

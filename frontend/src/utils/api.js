@@ -79,3 +79,8 @@ export function apiPost(caminho, body, opcoes) {
 export function apiPatch(caminho, body, opcoes) {
   return apiRequest("PATCH", caminho, { ...opcoes, body });
 }
+
+/** DELETE autenticado no API Gateway. */
+export function apiDelete(caminho, opcoes) {
+  return apiRequest("DELETE", caminho, opcoes);
+}

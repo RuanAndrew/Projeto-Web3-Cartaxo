@@ -1,7 +1,7 @@
 import logging
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -275,3 +275,29 @@ async def listar_registros(
         .order_by(RegistroRealizacao.realizado_em.desc())
     )
     return (await db.execute(consulta)).scalars().all()
+
+
+@app.delete(
+    "/exercicios/prescricoes/{prescricao_id}/registros/{registro_id}",
+    status_code=204,
+    tags=["registros"],
+)
+async def desfazer_registro_realizacao(
+    prescricao_id: UUID,
+    registro_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    usuario: UsuarioAutenticado = Depends(somente_paciente),
+):
+    """Permite ao próprio paciente desfazer uma marcação autodeclarada feita por engano."""
+    prescricao = await _obter_prescricao(db, prescricao_id)
+    proprio = await _paciente_da_conta(usuario)
+    if proprio is None or proprio != prescricao.paciente_id:
+        raise HTTPException(status_code=403, detail="Acesso não autorizado à prescrição.")
+
+    registro = await db.get(RegistroRealizacao, registro_id)
+    if registro is None or registro.prescricao_id != prescricao.id:
+        raise HTTPException(status_code=404, detail="Registro de realização não encontrado.")
+
+    await db.delete(registro)
+    await db.commit()
+    return Response(status_code=204)

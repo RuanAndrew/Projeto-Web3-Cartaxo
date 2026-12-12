@@ -964,17 +964,6 @@ export function PatientProfile() {
 
   return (
     <main className="page-stack">
-      <header className="page-heading">
-        <div>
-          <span className="eyebrow">MEU CADASTRO</span>
-          <h1 className="page-title">Meu perfil</h1>
-          <p className="page-subtitle">
-            Consulte seus dados pessoais e mantenha contatos, endereço e
-            informações de acesso atualizados.
-          </p>
-        </div>
-      </header>
-
       {error && (
         <AlertaProfissional
           tipo="error"

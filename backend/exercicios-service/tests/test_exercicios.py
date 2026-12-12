@@ -208,3 +208,27 @@ async def test_prescricao_inativa_nao_aceita_registro(client, login):
     login("PACIENTE", token=TOKEN_PACIENTE)
     r = await client.post(f"/exercicios/prescricoes/{prescricao['id']}/registros", json={})
     assert r.status_code == 409
+
+
+async def test_paciente_desfaz_proprio_registro_de_realizacao(client, login):
+    profissional, _, prescricao = await _prescrever(client, login)
+    url = f"/exercicios/prescricoes/{prescricao['id']}/registros"
+
+    login("PACIENTE", token=TOKEN_PACIENTE)
+    criado = await client.post(url, json={"nivel_dor": 2, "observacoes": "Clique acidental"})
+    assert criado.status_code == 201
+    reg_id = criado.json()["id"]
+
+    # Outro paciente e profissional não podem apagar o registro autodeclarado
+    login("PACIENTE", token="token-de-outro-paciente")
+    assert (await client.delete(f"{url}/{reg_id}")).status_code == 403
+
+    login("PROFISSIONAL", user_id=profissional)
+    assert (await client.delete(f"{url}/{reg_id}")).status_code == 403
+
+    # O próprio paciente consegue desfazer e a lista volta a ficar vazia
+    login("PACIENTE", token=TOKEN_PACIENTE)
+    apagado = await client.delete(f"{url}/{reg_id}")
+    assert apagado.status_code == 204
+    assert (await client.delete(f"{url}/{reg_id}")).status_code == 404
+    assert (await client.get(url)).json() == []

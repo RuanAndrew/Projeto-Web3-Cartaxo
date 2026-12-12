@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost } from "../utils/api.js";
+import { apiDelete, apiGet, apiPatch, apiPost } from "../utils/api.js";
 
 export function listarCatalogo(opcoes) {
   return apiGet("/exercicios/catalogo", opcoes);
@@ -33,6 +33,12 @@ export function listarRealizacoes(prescricaoId, opcoes) {
   return apiGet(`/exercicios/prescricoes/${prescricaoId}/registros`, opcoes);
 }
 
-export function registrarRealizacao(prescricaoId) {
-  return apiPost(`/exercicios/prescricoes/${prescricaoId}/registros`, {});
+export function registrarRealizacao(prescricaoId, dados = {}) {
+  return apiPost(`/exercicios/prescricoes/${prescricaoId}/registros`, dados);
+}
+
+export function removerRealizacao(prescricaoId, registroId) {
+  return apiDelete(
+    `/exercicios/prescricoes/${prescricaoId}/registros/${registroId}`
+  );
 }
