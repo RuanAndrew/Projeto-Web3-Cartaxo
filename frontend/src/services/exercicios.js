@@ -8,11 +8,17 @@ export function criarExercicio(dados) {
   return apiPost("/exercicios/catalogo", dados);
 }
 
-export function listarPrescricoes(pacienteId, opcoes) {
-  const consulta = pacienteId
-    ? `?paciente_id=${encodeURIComponent(pacienteId)}`
-    : "";
-  return apiGet(`/exercicios/prescricoes${consulta}`, opcoes);
+export function listarPrescricoes(pacienteId, opcoes = {}) {
+  const { apenasAtivas, ...fetchOpcoes } = opcoes || {};
+  const params = new URLSearchParams();
+  if (pacienteId) {
+    params.set("paciente_id", pacienteId);
+  }
+  if (typeof apenasAtivas === "boolean") {
+    params.set("apenas_ativas", String(apenasAtivas));
+  }
+  const qs = params.toString();
+  return apiGet(`/exercicios/prescricoes${qs ? `?${qs}` : ""}`, fetchOpcoes);
 }
 
 export function prescreverExercicio(dados) {
