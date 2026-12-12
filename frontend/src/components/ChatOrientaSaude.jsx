@@ -68,6 +68,23 @@ function formatarResumoPedido(pedido) {
   };
 }
 
+function formatarErroChat(err, contexto = "envio") {
+  if (err?.name === "AbortError") {
+    return contexto === "confirmacao"
+      ? "Tempo esgotado ao confirmar a ação. Verifique sua aba de consultas antes de tentar novamente para não duplicar."
+      : "O OrientaSaúde demorou mais que o esperado para responder. Tente enviar novamente em instantes.";
+  }
+  const msg = String(err?.message || "").toLowerCase();
+  if (msg.includes("failed to fetch") || msg.includes("networkerror") || msg.includes("load failed")) {
+    return "Não foi possível conectar ao serviço do OrientaSaúde no momento. Verifique se o assistente está disponível e tente novamente.";
+  }
+  return err?.message || (
+    contexto === "confirmacao"
+      ? "Não foi possível concluir a confirmação agora. Tente novamente em instantes."
+      : "Não foi possível processar sua mensagem agora. Tente novamente em instantes."
+  );
+}
+
 async function fetchComTimeout(url, options = {}, timeoutMs = TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -177,10 +194,7 @@ export default function ChatOrientaSaude() {
       processarRespostaAgente(dados);
     } catch (err) {
       setPausaConfirmacao(null);
-      const msg =
-        err?.name === "AbortError"
-          ? "Tempo esgotado ao confirmar a ação. Verifique sua aba de consultas antes de tentar novamente para não duplicar."
-          : err?.message || "Erro ao processar a confirmação do agendamento.";
+      const msg = formatarErroChat(err, "envio");
       setHistorico((prev) => [...prev, { autor: "agente", texto: msg }]);
     } finally {
       setCarregando(false);
@@ -413,10 +427,7 @@ export default function ChatOrientaSaude() {
       }
     } catch (err) {
       setPausaConfirmacao(null);
-      const msg =
-        err?.name === "AbortError"
-          ? "Tempo esgotado ao confirmar a ação. Verifique sua aba de consultas antes de tentar novamente para não duplicar."
-          : err?.message || "Erro ao processar a confirmação do agendamento.";
+      const msg = formatarErroChat(err, "confirmacao");
       setHistorico((prev) => [...prev, { autor: "agente", texto: msg }]);
     } finally {
       setCarregando(false);
@@ -651,6 +662,18 @@ export default function ChatOrientaSaude() {
               Enviar
             </button>
           </form>
+          <p
+            style={{
+              margin: 0,
+              padding: "4px 10px 7px",
+              fontSize: "11px",
+              lineHeight: 1.35,
+              color: "#6b7280",
+              textAlign: "center",
+            }}
+          >
+            O OrientaSaúde é um assistente com IA e pode cometer erros. Não substitui avaliação médica.
+          </p>
         </div>
       )}
     </div>
