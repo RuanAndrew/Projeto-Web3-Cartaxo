@@ -12,6 +12,7 @@ class DocumentoResponse(BaseModel):
     atendimento_id: Optional[int] = None
     tipo: TipoDocumento
     status: StatusDocumento
+    suspenso: bool = False
     titulo: str
     descricao: Optional[str] = None
     nome_arquivo: str

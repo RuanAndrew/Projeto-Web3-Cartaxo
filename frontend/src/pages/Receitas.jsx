@@ -46,6 +46,11 @@ export default function Receitas() {
   }, [pacienteId, tentativa]);
 
   async function abrirReceita(receita) {
+    if (receita?.suspenso) {
+      showToast("Esta prescrição está suspensa pelo profissional.");
+      return;
+    }
+
     // A aba é aberta já no clique: depois de um await o navegador bloquearia o pop-up.
     const aba = window.open("", "_blank");
     setAbrindoId(receita.id);
@@ -101,30 +106,40 @@ export default function Receitas() {
 
         {!carregando && !erro && receitas.length > 0 && (
           <div className="receitas-list">
-            {receitas.map((receita) => (
-              <div className="document-row" key={receita.id}>
-                <span className="file-icon" aria-hidden="true">▤</span>
+            {receitas.map((receita) => {
+              const suspensa = Boolean(receita.suspenso);
+              return (
+                <div className="document-row" key={receita.id}>
+                  <span className="file-icon" aria-hidden="true">▤</span>
 
-                <div>
-                  <strong>{receita.titulo}</strong>
-                  <small>
-                    Liberada em {formatarData(receita.liberado_em ?? receita.criado_em)} ·{" "}
-                    {formatarTamanho(receita.tamanho_bytes)}
-                  </small>
+                  <div>
+                    <strong>{receita.titulo}</strong>
+                    <small>
+                      {suspensa
+                        ? `Status: Suspensa · ${formatarTamanho(receita.tamanho_bytes)}`
+                        : `Liberada em ${formatarData(receita.liberado_em ?? receita.criado_em)} · ${formatarTamanho(receita.tamanho_bytes)}`}
+                    </small>
+                  </div>
+
+                  <span className="file-type">
+                    {suspensa ? "SUSPENSA" : rotuloDoTipo(receita.content_type)}
+                  </span>
+
+                  <Btn
+                    variant="outline"
+                    size="small"
+                    disabled={abrindoId === receita.id || suspensa}
+                    onClick={() => abrirReceita(receita)}
+                  >
+                    {suspensa
+                      ? "Suspensa"
+                      : abrindoId === receita.id
+                        ? "Abrindo..."
+                        : "Abrir"}
+                  </Btn>
                 </div>
-
-                <span className="file-type">{rotuloDoTipo(receita.content_type)}</span>
-
-                <Btn
-                  variant="outline"
-                  size="small"
-                  disabled={abrindoId === receita.id}
-                  onClick={() => abrirReceita(receita)}
-                >
-                  {abrindoId === receita.id ? "Abrindo..." : "Abrir"}
-                </Btn>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Card>

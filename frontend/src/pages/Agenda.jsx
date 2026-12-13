@@ -586,19 +586,21 @@ export default function Agenda() {
     try {
       const dadosProf = await listarProfissionais({ ativo: true });
       let usuariosAuth = [];
-      try {
-        const respAuth = await fetchComSessao(
-          `${API_URL}/auth/usuarios?perfil=PROFISSIONAL`
-        );
-        if (respAuth.ok) {
-          const dadosAuth = await respAuth.json();
-          if (Array.isArray(dadosAuth)) {
-            usuariosAuth = dadosAuth;
-            setUsuariosProfissionaisAuth(dadosAuth);
+      if (!ehMedico) {
+        try {
+          const respAuth = await fetchComSessao(
+            `${API_URL}/auth/usuarios?perfil=PROFISSIONAL`
+          );
+          if (respAuth.ok) {
+            const dadosAuth = await respAuth.json();
+            if (Array.isArray(dadosAuth)) {
+              usuariosAuth = dadosAuth;
+              setUsuariosProfissionaisAuth(dadosAuth);
+            }
           }
+        } catch {
+          /* fallback se auth-service nao retornar lista para o perfil */
         }
-      } catch {
-        /* fallback se auth-service nao retornar lista para o perfil */
       }
       const listaProf = (Array.isArray(dadosProf) ? dadosProf : []).map(
         (prof, idx) => ({
