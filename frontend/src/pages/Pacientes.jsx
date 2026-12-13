@@ -235,16 +235,17 @@ export function Pacientes() {
   const [successMsg, setSuccessMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const ITENS_POR_PAGINA = 10;
   const queryClient = useQueryClient();
   const qs = new URLSearchParams({
     page,
-    limit: 20,
+    limit: ITENS_POR_PAGINA,
     ...(filters.busca ? { busca: filters.busca } : {}),
     ...(filters.ativo ? { ativo: filters.ativo } : {}),
   });
 
   const {
-    data = { items: [], total: 0, page, limit: 20 },
+    data = { items: [], total: 0, page, limit: ITENS_POR_PAGINA },
     error: queryError,
     isFetching,
     refetch,
@@ -253,6 +254,25 @@ export function Pacientes() {
     queryFn: () => api(`?${qs}`),
     retry: 1,
   });
+
+  const totalPaginas = Math.max(
+    1,
+    Math.ceil((data.total || 0) / (data.limit || ITENS_POR_PAGINA))
+  );
+  const paginaSegura = Math.min(page, totalPaginas);
+  const paginasVisiveis = (() => {
+    if (totalPaginas <= 7) {
+      return Array.from({ length: totalPaginas }, (_, i) => i + 1);
+    }
+    const lista = [1];
+    const ini = Math.max(2, paginaSegura - 1);
+    const fim = Math.min(totalPaginas - 1, paginaSegura + 1);
+    if (ini > 2) lista.push("...");
+    for (let p = ini; p <= fim; p += 1) lista.push(p);
+    if (fim < totalPaginas - 1) lista.push("...");
+    lista.push(totalPaginas);
+    return lista;
+  })();
 
   useEffect(() => {
     setPage(1);
@@ -792,25 +812,66 @@ export function Pacientes() {
           </table>
         </div>
 
-        <div className="patient-pagination">
-          <button
-            type="button"
-            className="btn btn-sm btn-secondary"
-            disabled={page <= 1}
-            onClick={() => setPage(page - 1)}
-          >
-            ← Anterior
-          </button>
-          <span className="patient-page-indicator">Página {page}</span>
-          <button
-            type="button"
-            className="btn btn-sm btn-secondary"
-            disabled={page * data.limit >= data.total}
-            onClick={() => setPage(page + 1)}
-          >
-            Próxima →
-          </button>
-        </div>
+        {data.total > 0 && totalPaginas > 1 && (
+          <div className="admin-users-pagination reception-users-pagination">
+            <span className="admin-users-pagination-info">
+              Exibindo{" "}
+              <strong>
+                {(paginaSegura - 1) * (data.limit || ITENS_POR_PAGINA) + 1}–
+                {Math.min(
+                  paginaSegura * (data.limit || ITENS_POR_PAGINA),
+                  data.total
+                )}
+              </strong>{" "}
+              de <strong>{data.total}</strong> paciente(s)
+            </span>
+
+            <nav
+              className="admin-users-pagination-nav"
+              aria-label="Paginação da lista de pacientes"
+            >
+              <button
+                type="button"
+                className="admin-page-btn"
+                disabled={paginaSegura <= 1}
+                onClick={() => setPage(Math.max(1, paginaSegura - 1))}
+              >
+                ‹ Anterior
+              </button>
+
+              {paginasVisiveis.map((item, idx) =>
+                item === "..." ? (
+                  <span key={`sep-${idx}`} className="admin-page-ellipsis">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-current={paginaSegura === item ? "page" : undefined}
+                    className={`admin-page-num-btn ${
+                      paginaSegura === item ? "admin-page-num-btn-active" : ""
+                    }`}
+                    onClick={() => setPage(item)}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
+
+              <button
+                type="button"
+                className="admin-page-btn"
+                disabled={paginaSegura >= totalPaginas}
+                onClick={() =>
+                  setPage(Math.min(totalPaginas, paginaSegura + 1))
+                }
+              >
+                Próxima ›
+              </button>
+            </nav>
+          </div>
+        )}
       </section>
     </main>
   );

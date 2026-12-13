@@ -12907,3 +12907,99 @@ p {
     grid-template-columns: 1fr;
   }
 }
+
+/* Paginação da Lista de Usuários (Admin) */
+.admin-users-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #eed9c8;
+}
+
+.admin-users-pagination-info {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.admin-users-pagination-info strong {
+  color: #1e293b;
+}
+
+.admin-users-pagination-nav {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-page-btn,
+.admin-page-num-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid #e5cdb9;
+  background: #ffffff;
+  color: #7c2d12;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.admin-page-btn:hover:not(:disabled),
+.admin-page-num-btn:hover:not(.admin-page-num-btn-active) {
+  background: #fff7ed;
+  border-color: #fb923c;
+  color: #c2410c;
+}
+
+.admin-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.admin-page-num-btn-active {
+  background: #ea580c;
+  border-color: #ea580c;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(234, 88, 12, 0.25);
+}
+
+.admin-page-ellipsis {
+  padding: 0 4px;
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+/* Variante verde esmeralda para paginação na Central de Recepção */
+.reception-users-pagination {
+  border-top-color: #d7ebe2;
+}
+
+.reception-users-pagination .admin-page-btn,
+.reception-users-pagination .admin-page-num-btn {
+  border-color: #cce5da;
+  color: #065f46;
+}
+
+.reception-users-pagination .admin-page-btn:hover:not(:disabled),
+.reception-users-pagination .admin-page-num-btn:hover:not(.admin-page-num-btn-active) {
+  background: #ecfdf5;
+  border-color: #34d399;
+  color: #047857;
+}
+
+.reception-users-pagination .admin-page-num-btn-active {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+}

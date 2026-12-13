@@ -72,6 +72,9 @@ export default function ListaUsuariosAdmin() {
   const [perfilFiltro, setPerfilFiltro] = useState("TODOS");
   const [statusFiltro, setStatusFiltro] = useState("TODOS");
   const [busca, setBusca] = useState("");
+  const [paginaAtual, setPaginaAtual] = useState(1);
+
+  const ITENS_POR_PAGINA = 10;
 
   const [busyId, setBusyId] = useState(null);
   const [resetUserId, setResetUserId] = useState(null);
@@ -176,6 +179,35 @@ export default function ListaUsuariosAdmin() {
       return matchesPerfil && matchesStatus && matchesBusca;
     });
   }, [usuarios, perfilFiltro, statusFiltro, busca]);
+
+  useEffect(() => {
+    setPaginaAtual(1);
+  }, [perfilFiltro, statusFiltro, busca]);
+
+  const totalPaginas = Math.max(
+    1,
+    Math.ceil(usuariosFiltrados.length / ITENS_POR_PAGINA)
+  );
+  const paginaSegura = Math.min(paginaAtual, totalPaginas);
+
+  const usuariosPaginados = useMemo(() => {
+    const inicio = (paginaSegura - 1) * ITENS_POR_PAGINA;
+    return usuariosFiltrados.slice(inicio, inicio + ITENS_POR_PAGINA);
+  }, [usuariosFiltrados, paginaSegura]);
+
+  const paginasVisiveis = useMemo(() => {
+    if (totalPaginas <= 7) {
+      return Array.from({ length: totalPaginas }, (_, i) => i + 1);
+    }
+    const lista = [1];
+    const ini = Math.max(2, paginaSegura - 1);
+    const fim = Math.min(totalPaginas - 1, paginaSegura + 1);
+    if (ini > 2) lista.push("...");
+    for (let p = ini; p <= fim; p += 1) lista.push(p);
+    if (fim < totalPaginas - 1) lista.push("...");
+    lista.push(totalPaginas);
+    return lista;
+  }, [totalPaginas, paginaSegura]);
 
   async function handleAlternarStatus(usuario) {
     const novoStatus = usuario.status === "ATIVO" ? "INATIVO" : "ATIVO";
@@ -428,7 +460,7 @@ export default function ListaUsuariosAdmin() {
               </tr>
             </thead>
             <tbody>
-              {usuariosFiltrados.map((u) => {
+              {usuariosPaginados.map((u) => {
                 const isResetting = resetUserId === u.id;
                 const isEditingEsp = espUserId === u.id;
                 const profVinculado =
@@ -653,6 +685,67 @@ export default function ListaUsuariosAdmin() {
             </tbody>
           </table>
         </div>
+
+        {usuariosFiltrados.length > 0 && totalPaginas > 1 && (
+          <div className="admin-users-pagination">
+            <span className="admin-users-pagination-info">
+              Exibindo{" "}
+              <strong>
+                {(paginaSegura - 1) * ITENS_POR_PAGINA + 1}–
+                {Math.min(
+                  paginaSegura * ITENS_POR_PAGINA,
+                  usuariosFiltrados.length
+                )}
+              </strong>{" "}
+              de <strong>{usuariosFiltrados.length}</strong> usuário(s)
+            </span>
+
+            <nav
+              className="admin-users-pagination-nav"
+              aria-label="Paginação da lista de usuários"
+            >
+              <button
+                type="button"
+                className="admin-page-btn"
+                disabled={paginaSegura <= 1}
+                onClick={() => setPaginaAtual((p) => Math.max(1, p - 1))}
+              >
+                ‹ Anterior
+              </button>
+
+              {paginasVisiveis.map((item, idx) =>
+                item === "..." ? (
+                  <span key={`sep-${idx}`} className="admin-page-ellipsis">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-current={paginaSegura === item ? "page" : undefined}
+                    className={`admin-page-num-btn ${
+                      paginaSegura === item ? "admin-page-num-btn-active" : ""
+                    }`}
+                    onClick={() => setPaginaAtual(item)}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
+
+              <button
+                type="button"
+                className="admin-page-btn"
+                disabled={paginaSegura >= totalPaginas}
+                onClick={() =>
+                  setPaginaAtual((p) => Math.min(totalPaginas, p + 1))
+                }
+              >
+                Próxima ›
+              </button>
+            </nav>
+          </div>
+        )}
       </section>
     </div>
   );
