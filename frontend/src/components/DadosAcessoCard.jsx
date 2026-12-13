@@ -58,15 +58,8 @@ export default function DadosAcessoCard() {
   }
 
   return (
-    <section className="card">
-      <div className="patient-profile-head">
-        <div>
-          <h2 className="card-title">Dados de acesso e segurança</h2>
-          <p className="card-description">
-            Atualize o e-mail e a senha utilizados para entrar no sistema.
-          </p>
-        </div>
-      </div>
+    <section className="card profile-section-card">
+      <h2 className="card-title">Acesso e segurança</h2>
 
       {erro && (
         <div role="alert" className="clinical-alert clinical-alert-error">
@@ -106,8 +99,11 @@ export default function DadosAcessoCard() {
         </div>
       )}
 
-      <form className="patient-structured-form" onSubmit={handleSalvar}>
-        <div className="patient-grid patient-grid-contact">
+      <form
+        className="patient-structured-form profile-compact-form"
+        onSubmit={handleSalvar}
+      >
+        <div className="profile-2col-grid">
           <label className="patient-field">
             <span>E-mail de login</span>
             <input

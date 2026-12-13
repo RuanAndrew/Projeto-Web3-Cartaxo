@@ -60,46 +60,153 @@ export default function PerfilConta() {
 
   return (
     <main className="page-stack">
-      <header className="page-heading">
-        <div>
-          <span className="eyebrow">MINHA CONTA</span>
-          <h1 className="page-title">Meu perfil</h1>
-          <p className="page-subtitle">Consulte os dados da sua conta, atualize seus contatos e gerencie seu acesso.</p>
-        </div>
-      </header>
-      <section className="card">
-        <div className="patient-profile-head">
-          <span className="patient-mini-avatar" aria-hidden="true">{obterIniciais(prof?.nome || nome)}</span>
-          <div>
-            <h2 className="card-title">{prof?.nome || nome}</h2>
-            <p className="card-description">E-mail: {usuario?.email || "Não informado"} · Perfil: {perfilLabel}{prof?.documento_registro ? ` · Registro: ${prof.documento_registro}` : ""}</p>
+      <section className="card profile-hero-card">
+        <div className="profile-hero-main">
+          <span className="profile-hero-avatar" aria-hidden="true">
+            {obterIniciais(prof?.nome || nome)}
+          </span>
+          <div className="profile-hero-copy">
+            <h2 className="profile-hero-name">{prof?.nome || nome}</h2>
+            <div className="profile-hero-pills">
+              <span className="profile-meta-pill profile-meta-pill-role">
+                {perfilLabel}
+              </span>
+              {usuario?.email && (
+                <span className="profile-meta-pill">{usuario.email}</span>
+              )}
+              {prof?.documento_registro && (
+                <span className="profile-meta-pill">
+                  {prof.documento_registro}
+                </span>
+              )}
+              {prof?.especialidades?.map((esp) => (
+                <span key={esp.id} className="specialty-tag">
+                  {esp.nome}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       </section>
-      {ehProf && (
-        <section className="card">
-          <div className="patient-profile-head">
-            <div>
-              <h2 className="card-title">Informações de contato profissional</h2>
-              <p className="card-description">Mantenha seu telefone e e-mail de contato atualizados para a equipe clínica.</p>
-            </div>
-          </div>
-          {errMsg && <div role="alert" className="clinical-alert clinical-alert-error"><div className="clinical-alert-body"><strong>Erro</strong><p>{errMsg}</p></div><button type="button" className="clinical-alert-close" onClick={() => setErrMsg("")}>✕</button></div>}
-          {okMsg && <div role="status" className="clinical-alert clinical-alert-success"><div className="clinical-alert-body"><strong>Contato atualizado</strong><p>{okMsg}</p></div><button type="button" className="clinical-alert-close" onClick={() => setOkMsg("")}>✕</button></div>}
-          {carregando ? <p className="card-description">Carregando...</p> : !prof ? <p className="card-description">Nenhum cadastro profissional vinculado.</p> : (
-            <form className="patient-structured-form" onSubmit={salvarContato}>
-              <div className="patient-grid patient-grid-contact">
-                <label className="patient-field"><span>Telefone / WhatsApp</span><input type="tel" placeholder="(81) 99999-9999" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: formatarTelefone(e.target.value) })} /></label>
-                <label className="patient-field"><span>E-mail de contato</span><input type="email" placeholder="contato@clinica.dev" value={form.emailContato} onChange={(e) => setForm({ ...form, emailContato: e.target.value })} /></label>
-                <label className="patient-field"><span>Registro no conselho</span><input type="text" disabled value={prof.documento_registro || ""} /></label>
-                <label className="patient-field"><span>Especialidades</span><input type="text" disabled value={prof.especialidades?.length ? prof.especialidades.map((x) => x.nome).join(", ") : "Nenhuma vinculada"} /></label>
+
+      <div
+        className={ehProf ? "profile-cards-grid" : "profile-cards-single"}
+      >
+        {ehProf && (
+          <section className="card profile-section-card">
+            <h2 className="card-title">Contato profissional</h2>
+
+            {errMsg && (
+              <div role="alert" className="clinical-alert clinical-alert-error">
+                <div className="clinical-alert-body">
+                  <strong>Erro</strong>
+                  <p>{errMsg}</p>
+                </div>
+                <button
+                  type="button"
+                  className="clinical-alert-close"
+                  onClick={() => setErrMsg("")}
+                >
+                  ✕
+                </button>
               </div>
-              <div className="patient-form-footer"><span /><button type="submit" className="btn btn-primary" disabled={salvando}>{salvando ? "Salvando..." : "Salvar contato"}</button></div>
-            </form>
-          )}
-        </section>
-      )}
-      <DadosAcessoCard />
+            )}
+
+            {okMsg && (
+              <div role="status" className="clinical-alert clinical-alert-success">
+                <div className="clinical-alert-body">
+                  <strong>Contato atualizado</strong>
+                  <p>{okMsg}</p>
+                </div>
+                <button
+                  type="button"
+                  className="clinical-alert-close"
+                  onClick={() => setOkMsg("")}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            {carregando ? (
+              <p className="card-description">Carregando...</p>
+            ) : !prof ? (
+              <p className="card-description">
+                Nenhum cadastro profissional vinculado.
+              </p>
+            ) : (
+              <form
+                className="patient-structured-form profile-compact-form"
+                onSubmit={salvarContato}
+              >
+                <div className="profile-2col-grid">
+                  <label className="patient-field">
+                    <span>Telefone / WhatsApp</span>
+                    <input
+                      type="tel"
+                      placeholder="(81) 99999-9999"
+                      value={form.telefone}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          telefone: formatarTelefone(e.target.value),
+                        })
+                      }
+                    />
+                  </label>
+
+                  <label className="patient-field">
+                    <span>E-mail de contato</span>
+                    <input
+                      type="email"
+                      placeholder="contato@clinica.dev"
+                      value={form.emailContato}
+                      onChange={(e) =>
+                        setForm({ ...form, emailContato: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label className="patient-field">
+                    <span>Registro no conselho</span>
+                    <input
+                      type="text"
+                      disabled
+                      value={prof.documento_registro || ""}
+                    />
+                  </label>
+
+                  <label className="patient-field">
+                    <span>Especialidades</span>
+                    <input
+                      type="text"
+                      disabled
+                      value={
+                        prof.especialidades?.length
+                          ? prof.especialidades.map((x) => x.nome).join(", ")
+                          : "Nenhuma vinculada"
+                      }
+                    />
+                  </label>
+                </div>
+
+                <div className="patient-form-footer">
+                  <span />
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={salvando}
+                  >
+                    {salvando ? "Salvando..." : "Salvar contato"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
+
+        <DadosAcessoCard />
+      </div>
     </main>
   );
 }
