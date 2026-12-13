@@ -567,11 +567,16 @@ export default function Portal() {
   const [agendamentos, setAgendamentos] = useState([]);
   const [carregandoAgenda, setCarregandoAgenda] = useState(true);
   const [abaConsultas, setAbaConsultas] = useState("proximas");
+  const [filtroStatusHistorico, setFiltroStatusHistorico] = useState("todos");
+  const [buscaConsultas, setBuscaConsultas] = useState("");
+  const [paginaConsultas, setPaginaConsultas] = useState(1);
   const [busyId, setBusyId] = useState(null);
 
   const [prescricoes, setPrescricoes] = useState([]);
   const [carregandoExercicios, setCarregandoExercicios] = useState(true);
   const [registrandoPrescricaoId, setRegistrandoPrescricaoId] = useState(null);
+  const [confirmandoExId, setConfirmandoExId] = useState(null);
+  const [indiceExercicio, setIndiceExercicio] = useState(0);
   const [praticasHojeIds, setPraticasHojeIds] = useState([]);
 
   const [especialidades, setEspecialidades] = useState([]);
@@ -1169,8 +1174,80 @@ export default function Portal() {
     }
   }
 
-  const listaExibida =
+  const listaBaseConsultas =
     abaConsultas === "proximas" ? proximasConsultas : historicoConsultas;
+
+  const listaExibida = useMemo(() => {
+    const termo = buscaConsultas.trim().toLowerCase();
+    return listaBaseConsultas.filter((c) => {
+      if (abaConsultas === "historico" && filtroStatusHistorico !== "todos") {
+        if (filtroStatusHistorico === "concluidas" && c.status !== "concluido") {
+          return false;
+        }
+        if (
+          filtroStatusHistorico === "canceladas" &&
+          !["cancelado", "nao_compareceu", "remarcado"].includes(c.status)
+        ) {
+          return false;
+        }
+      }
+      if (termo) {
+        const profTexto = nomeDoProfissional(c.profissional_id).toLowerCase();
+        const dataTexto = formatarDataCompleta(c.data_hora).toLowerCase();
+        const horaTexto = formatarHoraIso(c.data_hora).toLowerCase();
+        if (
+          !profTexto.includes(termo) &&
+          !dataTexto.includes(termo) &&
+          !horaTexto.includes(termo)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [
+    listaBaseConsultas,
+    abaConsultas,
+    filtroStatusHistorico,
+    buscaConsultas,
+    mapaProfissionais,
+  ]);
+
+  const CONSULTAS_POR_PAGINA = 3;
+  const totalPaginasConsultas = Math.max(
+    1,
+    Math.ceil(listaExibida.length / CONSULTAS_POR_PAGINA)
+  );
+  const paginaConsultasSegura = Math.min(
+    paginaConsultas,
+    totalPaginasConsultas
+  );
+  const consultasPaginadas = useMemo(() => {
+    const inicio = (paginaConsultasSegura - 1) * CONSULTAS_POR_PAGINA;
+    return listaExibida.slice(inicio, inicio + CONSULTAS_POR_PAGINA);
+  }, [listaExibida, paginaConsultasSegura]);
+
+  const indiceExercicioSeguro =
+    prescricoes.length > 0
+      ? Math.min(indiceExercicio, prescricoes.length - 1)
+      : 0;
+  const prescricaoAtual = prescricoes[indiceExercicioSeguro] || null;
+
+  function irExercicioAnterior() {
+    if (prescricoes.length <= 1) return;
+    setConfirmandoExId(null);
+    setIndiceExercicio((atual) =>
+      atual <= 0 ? prescricoes.length - 1 : atual - 1
+    );
+  }
+
+  function irProximoExercicio() {
+    if (prescricoes.length <= 1) return;
+    setConfirmandoExId(null);
+    setIndiceExercicio((atual) =>
+      atual >= prescricoes.length - 1 ? 0 : atual + 1
+    );
+  }
 
   return (
     <div className="patient-page-stack">
@@ -1686,40 +1763,96 @@ export default function Portal() {
       <div className="patient-content-grid">
         <Card
           title="Minhas consultas"
-          description="Gerencie seus agendamentos futuros ou consulte atendimentos anteriores."
           action={
-            <div style={{ display: "flex", gap: "6px" }}>
+            <div className="portal-tabs-group">
               <Btn
                 size="sm"
                 variant={abaConsultas === "proximas" ? "primary" : "secondary"}
-                onClick={() => setAbaConsultas("proximas")}
+                onClick={() => {
+                  setAbaConsultas("proximas");
+                  setPaginaConsultas(1);
+                }}
               >
                 Próximas ({proximasConsultas.length})
               </Btn>
               <Btn
                 size="sm"
                 variant={abaConsultas === "historico" ? "primary" : "secondary"}
-                onClick={() => setAbaConsultas("historico")}
+                onClick={() => {
+                  setAbaConsultas("historico");
+                  setPaginaConsultas(1);
+                }}
               >
                 Histórico ({historicoConsultas.length})
               </Btn>
             </div>
           }
         >
+          {(abaConsultas === "historico" && historicoConsultas.length > 0) ||
+          listaBaseConsultas.length > CONSULTAS_POR_PAGINA ? (
+            <div className="portal-appt-toolbar">
+              {abaConsultas === "historico" && historicoConsultas.length > 0 ? (
+                <div className="portal-appt-filter-pills" role="group">
+                  {[
+                    { id: "todos", label: "Todas" },
+                    { id: "concluidas", label: "Concluídas" },
+                    { id: "canceladas", label: "Canceladas" },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`portal-mini-pill ${
+                        filtroStatusHistorico === f.id
+                          ? "portal-mini-pill-active"
+                          : ""
+                      }`}
+                      onClick={() => {
+                        setFiltroStatusHistorico(f.id);
+                        setPaginaConsultas(1);
+                      }}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span className="portal-appt-count-hint">
+                  {listaExibida.length} consulta(s) agendada(s)
+                </span>
+              )}
+
+              {listaBaseConsultas.length > CONSULTAS_POR_PAGINA && (
+                <input
+                  type="search"
+                  className="portal-appt-search"
+                  placeholder="Buscar médico ou data..."
+                  value={buscaConsultas}
+                  onChange={(e) => {
+                    setBuscaConsultas(e.target.value);
+                    setPaginaConsultas(1);
+                  }}
+                />
+              )}
+            </div>
+          ) : null}
+
           {carregandoAgenda ? (
             <p>Carregando suas consultas...</p>
           ) : listaExibida.length === 0 ? (
-            <div style={{ padding: "12px 0" }}>
+            <div className="portal-empty-inline">
               <p>
-                {abaConsultas === "proximas"
-                  ? "Você não possui consultas futuras agendadas."
-                  : "Ainda não há consultas concluídas ou canceladas no seu histórico."}
+                {buscaConsultas.trim() ||
+                (abaConsultas === "historico" &&
+                  filtroStatusHistorico !== "todos")
+                  ? "Nenhuma consulta encontrada para esse filtro."
+                  : abaConsultas === "proximas"
+                    ? "Você não possui consultas futuras agendadas."
+                    : "Ainda não há consultas no seu histórico."}
               </p>
-              
             </div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              {listaExibida.map((consulta) => {
+            <div className="portal-appt-stack">
+              {consultasPaginadas.map((consulta) => {
                 const d = new Date(consulta.data_hora);
                 const mes = Number.isNaN(d.getTime())
                   ? "---"
@@ -1733,101 +1866,112 @@ export default function Portal() {
                   bg: "#f3f4f6",
                   color: "#374151",
                 };
-                const ativa = ["agendado", "aguardando"].includes(consulta.status);
+                const ativa = ["agendado", "aguardando"].includes(
+                  consulta.status
+                );
+                const estaRemarcando = remarcandoId === consulta.id;
 
                 return (
-                  <div
-                    key={consulta.id}
-                    style={{
-                      border: "1px solid #e2e8f0",
-                      borderRadius: "12px",
-                      padding: "14px",
-                      background: "#ffffff",
-                    }}
-                  >
-                    <div className="patient-appointment">
-                      <div className="patient-appointment-date">
+                  <div key={consulta.id} className="portal-appt-card">
+                    <div className="portal-appt-main">
+                      <div className="patient-appointment-date portal-appt-date-compact">
                         <span>{mes}</span>
                         <strong>{dia}</strong>
                       </div>
 
-                      <div className="patient-appointment-info" style={{ flex: 1 }}>
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            gap: "8px",
-                            flexWrap: "wrap",
-                          }}
-                        >
+                      <div className="portal-appt-body">
+                        <div className="portal-appt-top-line">
                           <strong>
                             {nomeDoProfissional(consulta.profissional_id)}
                           </strong>
                           <span
+                            className="portal-appt-status"
                             style={{
                               backgroundColor: statusInfo.bg,
                               color: statusInfo.color,
-                              padding: "2px 10px",
-                              borderRadius: "999px",
-                              fontSize: "0.78rem",
-                              fontWeight: 600,
                             }}
                           >
                             {statusInfo.label}
                           </span>
                         </div>
 
-                        <span>
-                          {formatarDataCompleta(consulta.data_hora)} às {hora} ·{" "}
-                          {consulta.duracao_minutos} min ·{" "}
+                        <span className="portal-appt-meta">
+                          {formatarDataCompleta(consulta.data_hora)} às{" "}
+                          <strong>{hora}</strong> · {consulta.duracao_minutos}{" "}
+                          min ·{" "}
                           {consulta.modalidade === "teleconsulta"
-                            ? "Teleconsulta Online"
+                            ? "Teleconsulta"
                             : "Presencial"}
                         </span>
                       </div>
+
+                      {ativa && (
+                        <div className="portal-appt-actions">
+                          {consulta.modalidade === "teleconsulta" &&
+                            consulta.link_teleconsulta && (
+                              <a
+                                href={consulta.link_teleconsulta}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="portal-appt-btn portal-appt-btn-video"
+                              >
+                                📹 Entrar
+                              </a>
+                            )}
+
+                          <button
+                            type="button"
+                            className={`portal-appt-btn ${
+                              estaRemarcando ? "portal-appt-btn-active" : ""
+                            }`}
+                            onClick={() => {
+                              if (estaRemarcando) {
+                                setRemarcandoId(null);
+                              } else {
+                                setRemarcandoId(consulta.id);
+                                setRemarcarForm({ data: "", horario: "" });
+                              }
+                            }}
+                          >
+                            ↻ Remarcar
+                          </button>
+
+                          <button
+                            type="button"
+                            className="portal-appt-btn portal-appt-btn-danger"
+                            disabled={busyId === consulta.id}
+                            onClick={() => handleCancelarConsulta(consulta)}
+                          >
+                            {busyId === consulta.id
+                              ? "Cancelando..."
+                              : "✕ Cancelar"}
+                          </button>
+                        </div>
+                      )}
                     </div>
 
-                    {ativa && consulta.modalidade === "teleconsulta" && (
-                      <div style={{ marginTop: "10px" }}>
-                        {consulta.link_teleconsulta ? (
-                          <a
-                            href={consulta.link_teleconsulta}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="btn btn-primary btn-block"
-                          >
-                            📹 Entrar na Teleconsulta
-                          </a>
-                        ) : (
-                          <small style={{ color: "#64748b" }}>
-                            O link da sala virtual será liberado pelo
-                            profissional antes do atendimento.
-                          </small>
-                        )}
-                      </div>
-                    )}
+                    {ativa &&
+                      consulta.modalidade === "teleconsulta" &&
+                      !consulta.link_teleconsulta && (
+                        <small className="portal-appt-tele-hint">
+                          Link da sala virtual liberado antes do atendimento.
+                        </small>
+                      )}
 
-                    {remarcandoId === consulta.id && (
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "10px",
-                          marginTop: "12px",
-                          paddingTop: "12px",
-                          borderTop: "1px dashed #cbd5e1",
-                        }}
-                      >
-                        <strong style={{ fontSize: "0.9rem", color: "#0f172a" }}>
-                          Escolha a nova data e horário com {nomeDoProfissional(consulta.profissional_id)}:
+                    {estaRemarcando && (
+                      <div className="portal-appt-reschedule">
+                        <strong>
+                          Nova data e horário com{" "}
+                          {nomeDoProfissional(consulta.profissional_id)}:
                         </strong>
 
                         <SeletorAgendaProfissional
                           profissionalId={consulta.profissional_id}
                           profissionalRegistroId={
                             mapaProfissionais.get(
-                              String(consulta.profissional_id || "").toLowerCase()
+                              String(
+                                consulta.profissional_id || ""
+                              ).toLowerCase()
                             )?.id || null
                           }
                           profissionalUuid={resolverUuidDoProfissional(
@@ -1847,14 +1991,14 @@ export default function Portal() {
                           }
                         />
 
-                        <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
+                        <div className="portal-appt-reschedule-footer">
                           <Btn
                             type="button"
                             variant="secondary"
                             size="sm"
                             onClick={() => setRemarcandoId(null)}
                           >
-                            Voltar
+                            Fechar
                           </Btn>
                           <Btn
                             size="sm"
@@ -1872,46 +2016,54 @@ export default function Portal() {
                         </div>
                       </div>
                     )}
-
-                    {ativa && (
-                      <>
-                        <div className="appointment-divider" />
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            gap: "8px",
-                            flexWrap: "wrap",
-                          }}
-                        >
-                          <button
-                            type="button"
-                            className="patient-text-action"
-                            onClick={() => {
-                              setRemarcandoId(consulta.id);
-                              setRemarcarForm({ data: "", horario: "" });
-                            }}
-                          >
-                            Remarcar <span aria-hidden="true">↻</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            className="patient-text-action"
-                            disabled={busyId === consulta.id}
-                            onClick={() => handleCancelarConsulta(consulta)}
-                          >
-                            {busyId === consulta.id
-                              ? "Cancelando..."
-                              : "Cancelar consulta"}{" "}
-                            <span aria-hidden="true">✕</span>
-                          </button>
-                        </div>
-                      </>
-                    )}
                   </div>
                 );
               })}
+
+              {totalPaginasConsultas > 1 && (
+                <div className="portal-appt-pagination">
+                  <span className="portal-appt-page-info">
+                    {(paginaConsultasSegura - 1) * CONSULTAS_POR_PAGINA + 1}–
+                    {Math.min(
+                      paginaConsultasSegura * CONSULTAS_POR_PAGINA,
+                      listaExibida.length
+                    )}{" "}
+                    de {listaExibida.length}
+                  </span>
+
+                  <div className="portal-appt-page-controls">
+                    <button
+                      type="button"
+                      className="portal-carousel-arrow"
+                      aria-label="Página anterior de consultas"
+                      disabled={paginaConsultasSegura <= 1}
+                      onClick={() =>
+                        setPaginaConsultas((p) => Math.max(1, p - 1))
+                      }
+                    >
+                      ‹
+                    </button>
+
+                    <span className="portal-appt-page-counter">
+                      Página {paginaConsultasSegura} de {totalPaginasConsultas}
+                    </span>
+
+                    <button
+                      type="button"
+                      className="portal-carousel-arrow"
+                      aria-label="Próxima página de consultas"
+                      disabled={paginaConsultasSegura >= totalPaginasConsultas}
+                      onClick={() =>
+                        setPaginaConsultas((p) =>
+                          Math.min(totalPaginasConsultas, p + 1)
+                        )
+                      }
+                    >
+                      ›
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </Card>
@@ -1920,97 +2072,200 @@ export default function Portal() {
           <Card
             className="patient-exercises-card"
             title="Exercícios terapêuticos"
-            description="Prescrições enviadas pelo seu profissional."
             action={
-              <span className="date-pill">
-                {praticasHojeIds.length}/{prescricoes.length}
-              </span>
+              <div className="portal-ex-header-right">
+                <span className="date-pill">
+                  {praticasHojeIds.length}/{prescricoes.length} hoje
+                </span>
+                {prescricoes.length > 0 && (
+                  <button
+                    type="button"
+                    className="portal-ex-all-link"
+                    onClick={() => navigate("/portal/exercicios")}
+                  >
+                    Ver todos →
+                  </button>
+                )}
+              </div>
             }
           >
             {carregandoExercicios ? (
               <p>Carregando exercícios prescritos...</p>
-            ) : prescricoes.length === 0 ? (
-              <p>
-                Nenhum exercício terapêutico foi prescrito para sua conta até
-                o momento.
-              </p>
+            ) : !prescricaoAtual ? (
+              <p>Nenhum exercício terapêutico prescrito até o momento.</p>
             ) : (
-              <div className="exercise-list">
-                {prescricoes.map((prescricao) => {
-                  const feito = praticasHojeIds.includes(prescricao.id);
-                  const enviando = registrandoPrescricaoId === prescricao.id;
+              <div className="portal-ex-carousel">
+                <div className="portal-carousel-nav">
+                  <button
+                    type="button"
+                    className="portal-carousel-arrow"
+                    aria-label="Exercício anterior"
+                    disabled={prescricoes.length <= 1}
+                    onClick={irExercicioAnterior}
+                  >
+                    ‹
+                  </button>
+
+                  <div className="portal-carousel-indicator">
+                    <strong>
+                      Exercício {indiceExercicioSeguro + 1} de{" "}
+                      {prescricoes.length}
+                    </strong>
+                    {prescricoes.length > 1 && (
+                      <div
+                        className="portal-carousel-dots"
+                        role="tablist"
+                        aria-label="Navegar entre exercícios"
+                      >
+                        {prescricoes.map((item, idx) => {
+                          const concluidoItem = praticasHojeIds.includes(
+                            item.id
+                          );
+                          const ativoDot = idx === indiceExercicioSeguro;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={ativoDot}
+                              aria-label={`Ir para exercício ${idx + 1}`}
+                              onClick={() => {
+                                setConfirmandoExId(null);
+                                setIndiceExercicio(idx);
+                              }}
+                              className={`portal-carousel-dot ${
+                                ativoDot ? "portal-carousel-dot-active" : ""
+                              } ${
+                                concluidoItem ? "portal-carousel-dot-done" : ""
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="portal-carousel-arrow"
+                    aria-label="Próximo exercício"
+                    disabled={prescricoes.length <= 1}
+                    onClick={irProximoExercicio}
+                  >
+                    ›
+                  </button>
+                </div>
+
+                {(() => {
+                  const feito = praticasHojeIds.includes(prescricaoAtual.id);
+                  const enviando =
+                    registrandoPrescricaoId === prescricaoAtual.id;
+                  const pedindoConfirmacao =
+                    confirmandoExId === prescricaoAtual.id;
 
                   return (
-                    <div
-                      key={prescricao.id}
-                      className={`exercise-row ${
-                        feito ? "exercise-row-completed" : ""
+                    <article
+                      key={prescricaoAtual.id}
+                      className={`portal-ex-slide ${
+                        feito ? "portal-ex-slide-done" : ""
                       }`}
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "stretch",
-                        gap: "8px",
-                      }}
                     >
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "flex-start",
-                          gap: "8px",
-                        }}
-                      >
-                        <span className="exercise-copy">
-                          <strong>
-                            {prescricao.exercicio?.nome || "Exercício"}
-                          </strong>
-                          <small>{prescricao.exercicio?.descricao}</small>
+                      <div className="portal-ex-slide-top">
+                        <span
+                          className={`portal-ex-step-num ${
+                            feito ? "portal-ex-step-num-done" : ""
+                          }`}
+                        >
+                          {feito
+                            ? "✓"
+                            : String(indiceExercicioSeguro + 1).padStart(
+                                2,
+                                "0"
+                              )}
                         </span>
-                        <span className="exercise-duration">
-                          {prescricao.frequencia}
+
+                        <span
+                          className={`portal-ex-status-pill ${
+                            feito
+                              ? "portal-ex-status-done"
+                              : "portal-ex-status-pending"
+                          }`}
+                        >
+                          {feito ? "Concluído hoje" : "Pendente hoje"}
                         </span>
                       </div>
 
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: "8px",
-                        }}
-                      >
-                        {prescricao.exercicio?.link_video ? (
+                      <h4 className="portal-ex-title">
+                        {prescricaoAtual.exercicio?.nome || "Exercício"}
+                      </h4>
+
+                      {prescricaoAtual.frequencia && (
+                        <span className="portal-ex-freq">
+                          ◷ {prescricaoAtual.frequencia}
+                        </span>
+                      )}
+
+                      {prescricaoAtual.exercicio?.descricao && (
+                        <p className="portal-ex-desc">
+                          {prescricaoAtual.exercicio.descricao}
+                        </p>
+                      )}
+
+                      <div className="portal-ex-footer">
+                        {prescricaoAtual.exercicio?.link_video ? (
                           <a
-                            href={prescricao.exercicio.link_video}
+                            href={prescricaoAtual.exercicio.link_video}
                             target="_blank"
                             rel="noopener noreferrer"
-                            style={{ fontSize: "0.85rem", fontWeight: 600 }}
+                            className="portal-ex-video-link"
                           >
-                            ▶ Ver vídeo demonstrativo
+                            ▶ Demonstração
                           </a>
                         ) : (
                           <span />
                         )}
 
-                        <Btn
-                          size="sm"
-                          variant={feito ? "secondary" : "primary"}
-                          disabled={feito || enviando}
-                          onClick={() =>
-                            handleRegistrarPraticaExercicio(prescricao)
-                          }
-                        >
-                          {feito
-                            ? "✓ Registrado hoje"
-                            : enviando
-                              ? "Salvando..."
-                              : "Marcar como feito"}
-                        </Btn>
+                        {feito ? (
+                          <span className="portal-ex-done-label">
+                            ✓ Registrado hoje
+                          </span>
+                        ) : pedindoConfirmacao ? (
+                          <div className="portal-ex-confirm-box">
+                            <Btn
+                              size="sm"
+                              disabled={enviando}
+                              onClick={async () => {
+                                await handleRegistrarPraticaExercicio(
+                                  prescricaoAtual
+                                );
+                                setConfirmandoExId(null);
+                              }}
+                            >
+                              {enviando ? "Salvando..." : "Confirmar"}
+                            </Btn>
+                            <Btn
+                              size="sm"
+                              variant="secondary"
+                              disabled={enviando}
+                              onClick={() => setConfirmandoExId(null)}
+                            >
+                              Cancelar
+                            </Btn>
+                          </div>
+                        ) : (
+                          <Btn
+                            size="sm"
+                            onClick={() =>
+                              setConfirmandoExId(prescricaoAtual.id)
+                            }
+                          >
+                            Marcar como feito
+                          </Btn>
+                        )}
                       </div>
-                    </div>
+                    </article>
                   );
-                })}
+                })()}
               </div>
             )}
           </Card>
