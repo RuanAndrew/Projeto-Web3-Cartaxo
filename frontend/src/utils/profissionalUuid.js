@@ -4,7 +4,9 @@ export const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export const UUID_POR_NOME_PROFISSIONAL = {
-  "ana": "42d52e18-34c1-4504-a02b-4bcbcc04e57c",
+  "ana": "119d0caf-2b76-4782-85a5-65937af47356",
+  "dr. rafael almeida": "8ea76527-e510-48c8-bbe7-38515fed29f1",
+  "rafael almeida": "8ea76527-e510-48c8-bbe7-38515fed29f1",
   "julia bezerra": "dd291563-8d14-4978-8f3f-af03624813ac",
   "marcela alves": "edb49c5b-e28f-492c-9fbb-b9dbf1aaffa0",
   "gabriela bennazir": "6336060a-6609-48a7-8310-41f9fb4c96d5",
@@ -25,6 +27,11 @@ export function resolverUuidProfissional(
   usuarioAtual = null,
   usuariosProfissionais = []
 ) {
+  const usuarioIdDireto = String(prof?.usuario_id || "").trim();
+  if (UUID_REGEX.test(usuarioIdDireto)) {
+    return usuarioIdDireto;
+  }
+
   const emailProf = normalizarIdentificadorProfissional(
     prof?.email_contato || prof?.email || ""
   );

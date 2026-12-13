@@ -134,13 +134,19 @@ export default function AgendaConfigAdmin() {
   const [disponibilidades, setDisponibilidades] = useState([]);
 
   // Formulário de horário com duração fixa (15 ou 20 min) no horário comercial (08:00–17:00)
-  const dataInicial = useMemo(() => hojeIso(), []);
+  const dataInicial = useMemo(() => {
+    const agora = new Date();
+    const minAgora = agora.getHours() * 60 + agora.getMinutes();
+    return minAgora >= 16 * 60 + 45
+      ? somarDiasIso(hojeIso(), 1)
+      : hojeIso();
+  }, []);
   const [dataAtendimento, setDataAtendimento] = useState(dataInicial);
   const [diaSemana, setDiaSemana] = useState(() =>
     diaSemanaDeData(dataInicial)
   );
   const [duracaoMinutos, setDuracaoMinutos] = useState(15);
-  const [slotsSelecionados, setSlotsSelecionados] = useState(["08:00-08:15"]);
+  const [slotsSelecionados, setSlotsSelecionados] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -561,18 +567,8 @@ export default function AgendaConfigAdmin() {
     );
   }, [agendamentosClinica, profissionalAtual]);
 
-  // Verifica quais horários da data selecionada já possuem consulta marcada (agendamento-service) ou disponibilidade (ms-profissionais)
+  // Verifica quais horários da data selecionada já possuem consulta marcada (agendamento-service)
   const mapaSlotsOcupadosNoDia = useMemo(() => {
-    const diaAlvo = dataAtendimento
-      ? diaSemanaDeData(dataAtendimento)
-      : diaSemana;
-
-    const dispNoDia = disponibilidades.filter((slot) => {
-      if (slot.dia_semana !== diaAlvo) return false;
-      if (!dataAtendimento || !slot.data_atendimento) return true;
-      return slot.data_atendimento === dataAtendimento;
-    });
-
     const consultasNoDia = dataAtendimento
       ? agendamentosDoMedico.filter(
           (apt) => extrairDataLocalIso(apt.data_hora) === dataAtendimento
@@ -591,21 +587,14 @@ export default function AgendaConfigAdmin() {
         return iniNovo < fimExist && fimNovo > iniExist;
       });
 
-      const dispConflitante = dispNoDia.find((s) => {
-        const iniExist = horarioParaMinutos(formatHora(s.horario_inicio));
-        const fimExist = horarioParaMinutos(formatHora(s.horario_fim));
-        return iniNovo < fimExist && fimNovo > iniExist;
-      });
-
-      if (consultaConflitante || dispConflitante) {
-        const pac = consultaConflitante
-          ? pacientesMap[
-              String(consultaConflitante.paciente_id || "").toLowerCase()
-            ]
-          : null;
+      if (consultaConflitante) {
+        const pac =
+          pacientesMap[
+            String(consultaConflitante.paciente_id || "").toLowerCase()
+          ] || null;
         mapa.set(item.key, {
-          consulta: consultaConflitante || null,
-          disponibilidade: dispConflitante || null,
+          consulta: consultaConflitante,
+          disponibilidade: null,
           pacienteNome: obterNomePaciente(pac) || null,
         });
       }
@@ -613,12 +602,40 @@ export default function AgendaConfigAdmin() {
     return mapa;
   }, [
     catalogoSlotsComerciais,
-    disponibilidades,
     agendamentosDoMedico,
     pacientesMap,
     dataAtendimento,
-    diaSemana,
   ]);
+
+  // Bloqueia datas anteriores a hoje e horários de hoje que já passaram
+  const slotsPassadosNoDia = useMemo(() => {
+    const passados = new Set();
+    if (!dataAtendimento) return passados;
+    const hoje = hojeIso();
+    if (dataAtendimento < hoje) {
+      for (const item of catalogoSlotsComerciais) passados.add(item.key);
+      return passados;
+    }
+    if (dataAtendimento === hoje) {
+      const agora = new Date();
+      const minAgora = agora.getHours() * 60 + agora.getMinutes();
+      for (const item of catalogoSlotsComerciais) {
+        if (horarioParaMinutos(item.inicio) <= minAgora) {
+          passados.add(item.key);
+        }
+      }
+    }
+    return passados;
+  }, [catalogoSlotsComerciais, dataAtendimento]);
+
+  useEffect(() => {
+    setSlotsSelecionados((atuais) =>
+      atuais.filter(
+        (key) =>
+          !slotsPassadosNoDia.has(key) && !mapaSlotsOcupadosNoDia.has(key)
+      )
+    );
+  }, [slotsPassadosNoDia, mapaSlotsOcupadosNoDia]);
 
   const slotsManha = useMemo(
     () => catalogoSlotsComerciais.filter((s) => s.turno === "MANHA"),
@@ -632,15 +649,13 @@ export default function AgendaConfigAdmin() {
 
   function handleTrocarDuracao(novaDuracao) {
     setDuracaoMinutos(novaDuracao);
-    const novosSlots = gerarSlotsComerciais(novaDuracao);
-    const primeiroLivre =
-      novosSlots.find((s) => !mapaSlotsOcupadosNoDia.has(s.key)) ||
-      novosSlots[0];
-    setSlotsSelecionados(primeiroLivre ? [primeiroLivre.key] : []);
+    setSlotsSelecionados([]);
   }
 
   function toggleSlotComercial(slotKey) {
-    if (mapaSlotsOcupadosNoDia.has(slotKey)) return;
+    if (mapaSlotsOcupadosNoDia.has(slotKey) || slotsPassadosNoDia.has(slotKey)) {
+      return;
+    }
     setSlotsSelecionados((atuais) =>
       atuais.includes(slotKey)
         ? atuais.filter((k) => k !== slotKey)
@@ -650,11 +665,16 @@ export default function AgendaConfigAdmin() {
 
   function selecionarTurnoLivre(turno) {
     const livres = catalogoSlotsComerciais
-      .filter((s) => s.turno === turno && !mapaSlotsOcupadosNoDia.has(s.key))
+      .filter(
+        (s) =>
+          s.turno === turno &&
+          !mapaSlotsOcupadosNoDia.has(s.key) &&
+          !slotsPassadosNoDia.has(s.key)
+      )
       .map((s) => s.key);
     if (livres.length === 0) {
       showToast(
-        "Todos os horários desse turno já estão preenchidos nesta data."
+        "Não há horários futuros livres neste turno para a data selecionada."
       );
       return;
     }
@@ -674,10 +694,15 @@ export default function AgendaConfigAdmin() {
   }
 
   function handleChangeDataAtendimento(novaData) {
+    if (novaData && novaData < hojeIso()) {
+      showToast("Não é permitido selecionar uma data que já passou.");
+      return;
+    }
     setDataAtendimento(novaData);
     if (novaData) {
       setDiaSemana(diaSemanaDeData(novaData));
     }
+    setError("");
   }
 
   function handleSelectDiaSemana(novoDia) {
@@ -717,7 +742,17 @@ export default function AgendaConfigAdmin() {
       return;
     }
 
-    const diaFinal = diaSemanaDeData(dataAtendimento);
+    const agora = new Date();
+    const temPassado = itensEscolhidos.some(
+      (slot) => new Date(`${dataAtendimento}T${slot.inicio}:00`) <= agora
+    );
+    if (temPassado || dataAtendimento < hojeIso()) {
+      setError(
+        "Não é permitido agendar consulta em data ou horário que já passou."
+      );
+      return;
+    }
+
     const profUuid = profissionalAtual.uuid || PROFISSIONAL_UUID_PADRAO;
 
     setSubmitting(true);
@@ -729,7 +764,7 @@ export default function AgendaConfigAdmin() {
           `${dataAtendimento}T${slot.inicio}:00`
         ).toISOString();
 
-        // 1. Cria a consulta real no agendamento-service (para aparecer imediatamente na Agenda do Médico!)
+        // Cria a consulta real no agendamento-service (aparece imediatamente na Agenda do Médico e no Portal)
         const respAgendamento = await fetchComSessao(
           `${API_URL}/agendamentos`,
           {
@@ -757,18 +792,6 @@ export default function AgendaConfigAdmin() {
                     .join(" ")
                 : "Não foi possível registrar a consulta para o médico.";
           throw new Error(detalhe);
-        }
-
-        // 2. Registra também o horário no ms-profissionais (mantendo a tabela de disponibilidade sincronizada)
-        try {
-          await adicionarDisponibilidade(profissionalId, {
-            dia_semana: diaFinal,
-            data_atendimento: dataAtendimento,
-            horario_inicio: slot.inicio,
-            horario_fim: slot.fim,
-          });
-        } catch {
-          /* se a faixa já existir no ms-profissionais, mantém o agendamento criado */
         }
 
         agendados += 1;
@@ -1005,6 +1028,7 @@ export default function AgendaConfigAdmin() {
                   <input
                     id="agenda-data-atendimento"
                     type="date"
+                    min={hojeIso()}
                     className="form-input schedule-date-input-compact"
                     value={dataAtendimento}
                     onChange={(e) =>
@@ -1121,6 +1145,7 @@ export default function AgendaConfigAdmin() {
                     {slotsManha.map((slot) => {
                       const infoOcupado = mapaSlotsOcupadosNoDia.get(slot.key);
                       const ocupado = Boolean(infoOcupado);
+                      const passado = slotsPassadosNoDia.has(slot.key);
                       const selecionado = slotsSelecionados.includes(slot.key);
 
                       if (ocupado) {
@@ -1160,6 +1185,23 @@ export default function AgendaConfigAdmin() {
                               {infoOcupado.pacienteNome || "Já agendado"}
                             </small>
                           </div>
+                        );
+                      }
+
+                      if (passado) {
+                        return (
+                          <button
+                            key={slot.key}
+                            type="button"
+                            disabled
+                            title="Horário já encerrado"
+                            className="commercial-slot-chip commercial-slot-chip-past"
+                          >
+                            <strong>
+                              {slot.inicio} – {slot.fim}
+                            </strong>
+                            <small>Encerrado</small>
+                          </button>
                         );
                       }
 
@@ -1206,6 +1248,7 @@ export default function AgendaConfigAdmin() {
                     {slotsTarde.map((slot) => {
                       const infoOcupado = mapaSlotsOcupadosNoDia.get(slot.key);
                       const ocupado = Boolean(infoOcupado);
+                      const passado = slotsPassadosNoDia.has(slot.key);
                       const selecionado = slotsSelecionados.includes(slot.key);
 
                       if (ocupado) {
@@ -1245,6 +1288,23 @@ export default function AgendaConfigAdmin() {
                               {infoOcupado.pacienteNome || "Já agendado"}
                             </small>
                           </div>
+                        );
+                      }
+
+                      if (passado) {
+                        return (
+                          <button
+                            key={slot.key}
+                            type="button"
+                            disabled
+                            title="Horário já encerrado"
+                            className="commercial-slot-chip commercial-slot-chip-past"
+                          >
+                            <strong>
+                              {slot.inicio} – {slot.fim}
+                            </strong>
+                            <small>Encerrado</small>
+                          </button>
                         );
                       }
 

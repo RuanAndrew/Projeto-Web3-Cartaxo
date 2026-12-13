@@ -30,6 +30,7 @@ def criar_profissional(dados: ProfissionalCreate, db: Session = Depends(get_db))
         documento_registro=dados.documento_registro,
         telefone=dados.telefone,
         email_contato=dados.email_contato,
+        usuario_id=dados.usuario_id,
         ativo=dados.ativo,
         especialidades=buscar_especialidades(db, dados.especialidade_ids),
     )
@@ -68,7 +69,10 @@ def atualizar_profissional(
     profissional_id: int, dados: ProfissionalUpdate, db: Session = Depends(get_db)
 ):
     profissional = get_or_404(db, Profissional, profissional_id, "Profissional")
-    for campo, valor in dados.model_dump().items():
+    campos = dados.model_dump()
+    if "usuario_id" not in dados.model_fields_set:
+        campos.pop("usuario_id", None)
+    for campo, valor in campos.items():
         setattr(profissional, campo, valor)
     commit_ou_conflito(db, MSG_DOC_DUPLICADO)
     return profissional

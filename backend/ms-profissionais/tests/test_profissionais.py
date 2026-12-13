@@ -95,6 +95,7 @@ class TestManutencaoProfissional:
             "ativo": False,
             "email_contato": None,
             "telefone": None,
+            "usuario_id": None,
             "especialidades": [],
             "disponibilidades": [],
         }

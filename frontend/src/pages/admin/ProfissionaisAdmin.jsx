@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import Btn from "../../components/Btn.jsx";
 import Card from "../../components/Card.jsx";
 import { useToast } from "../../components/ToastProvider.jsx";
+import { listarUsuarios } from "../../services/autenticacao.js";
 import {
   alterarStatusProfissional,
-  associarEspecialidades,
   atualizarProfissional,
+  criarEspecialidade,
   criarProfissional,
-  desassociarEspecialidades,
+  definirEspecialidadesProfissional,
   listarEspecialidades,
   listarProfissionais,
   removerProfissional,
+  sincronizarUsuariosProfissionais,
 } from "../../services/profissionaisApi.js";
 
 function iniciais(nome = "") {
@@ -35,7 +37,7 @@ export default function ProfissionaisAdmin() {
   const [filtroEspecialidade, setFiltroEspecialidade] = useState("");
   const [filtroStatus, setFiltroStatus] = useState("todos");
 
-  // Formulário (cadastro / edição)
+  // Formulário (cadastro / edição completa)
   const [editando, setEditando] = useState(null);
   const [nome, setNome] = useState("");
   const [documentoRegistro, setDocumentoRegistro] = useState("");
@@ -48,30 +50,63 @@ export default function ProfissionaisAdmin() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  // Criação rápida de nova especialidade
+  const [novaEspForm, setNovaEspForm] = useState("");
+  const [criandoEsp, setCriandoEsp] = useState(false);
+
+  // Edição rápida de especialidades direto na linha do médico
+  const [espInlineProfId, setEspInlineProfId] = useState(null);
+  const [espInlineIds, setEspInlineIds] = useState([]);
+  const [salvandoEspInline, setSalvandoEspInline] = useState(false);
+
   const carregar = useCallback(async () => {
     setLoading(true);
+    setError("");
     try {
-      const [profs, esps] = await Promise.all([
-        listarProfissionais({
-          nome: filtroNome.trim() || undefined,
-          especialidade_id: filtroEspecialidade || undefined,
-          ativo:
-            filtroStatus === "todos" ? undefined : filtroStatus === "ativos",
-        }),
+      const [profsBase, esps, usuariosAuth] = await Promise.all([
+        listarProfissionais({ limit: 200 }),
         listarEspecialidades(),
+        listarUsuarios().catch(() => []),
       ]);
-      setProfissionais(profs);
-      setEspecialidades(esps);
+      const profsSincronizados = await sincronizarUsuariosProfissionais(
+        usuariosAuth,
+        profsBase
+      ).catch(() => profsBase);
+
+      setProfissionais(
+        Array.isArray(profsSincronizados) ? profsSincronizados : []
+      );
+      setEspecialidades(Array.isArray(esps) ? esps : []);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [filtroNome, filtroEspecialidade, filtroStatus]);
+  }, []);
 
   useEffect(() => {
     carregar();
   }, [carregar]);
+
+  const profissionaisFiltrados = useMemo(() => {
+    const termo = filtroNome.trim().toLowerCase();
+    return profissionais.filter((prof) => {
+      if (termo && !String(prof.nome || "").toLowerCase().includes(termo)) {
+        return false;
+      }
+      if (
+        filtroEspecialidade &&
+        !(prof.especialidades || []).some(
+          (e) => String(e.id) === String(filtroEspecialidade)
+        )
+      ) {
+        return false;
+      }
+      if (filtroStatus === "ativos" && !prof.ativo) return false;
+      if (filtroStatus === "inativos" && prof.ativo) return false;
+      return true;
+    });
+  }, [profissionais, filtroNome, filtroEspecialidade, filtroStatus]);
 
   function toggleEspecialidade(id) {
     setEspecialidadesSelecionadas((atuais) =>
@@ -81,6 +116,81 @@ export default function ProfissionaisAdmin() {
     );
   }
 
+  function toggleEspecialidadeInline(id) {
+    setEspInlineIds((atuais) =>
+      atuais.includes(id)
+        ? atuais.filter((item) => item !== id)
+        : [...atuais, id]
+    );
+  }
+
+  async function handleCriarEspecialidadeRapida(selecionarInline = false) {
+    const limpo = novaEspForm.trim();
+    if (!limpo || criandoEsp) return;
+    setCriandoEsp(true);
+    try {
+      const criada = await criarEspecialidade(limpo);
+      setEspecialidades((atuais) =>
+        [...atuais, criada].sort((a, b) =>
+          a.nome.localeCompare(b.nome, "pt-BR")
+        )
+      );
+      if (selecionarInline) {
+        setEspInlineIds((atuais) =>
+          atuais.includes(criada.id) ? atuais : [...atuais, criada.id]
+        );
+      } else {
+        setEspecialidadesSelecionadas((atuais) =>
+          atuais.includes(criada.id) ? atuais : [...atuais, criada.id]
+        );
+      }
+      setNovaEspForm("");
+      showToast(`Especialidade "${criada.nome}" criada.`);
+    } catch (err) {
+      showToast(err.message || "Erro ao criar especialidade.");
+    } finally {
+      setCriandoEsp(false);
+    }
+  }
+
+  function abrirEdicaoEspecialidadesInline(prof) {
+    if (espInlineProfId === prof.id) {
+      setEspInlineProfId(null);
+      return;
+    }
+    setEspInlineProfId(prof.id);
+    setEspInlineIds((prof.especialidades || []).map((e) => e.id));
+    setNovaEspForm("");
+  }
+
+  async function handleSalvarEspecialidadesInline(prof) {
+    setSalvandoEspInline(true);
+    try {
+      const atualizado = await definirEspecialidadesProfissional(
+        prof,
+        espInlineIds
+      );
+      setProfissionais((atuais) =>
+        atuais.map((p) =>
+          p.id === prof.id
+            ? { ...p, especialidades: atualizado.especialidades || [] }
+            : p
+        )
+      );
+      if (editando?.id === prof.id) {
+        setEspecialidadesSelecionadas(
+          (atualizado.especialidades || []).map((e) => e.id)
+        );
+      }
+      setEspInlineProfId(null);
+      showToast(`Especialidades de ${prof.nome} atualizadas.`);
+    } catch (err) {
+      showToast(err.message || "Erro ao salvar especialidades.");
+    } finally {
+      setSalvandoEspInline(false);
+    }
+  }
+
   function iniciarEdicao(prof) {
     setEditando(prof);
     setNome(prof.nome);
@@ -88,8 +198,9 @@ export default function ProfissionaisAdmin() {
     setTelefone(prof.telefone || "");
     setEmailContato(prof.email_contato || "");
     setAtivo(prof.ativo);
-    setEspecialidadesSelecionadas(prof.especialidades.map((e) => e.id));
+    setEspecialidadesSelecionadas((prof.especialidades || []).map((e) => e.id));
     setError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function limparFormulario() {
@@ -120,21 +231,14 @@ export default function ProfissionaisAdmin() {
           documento_registro: documentoRegistro.trim(),
           telefone: telefone.trim() || null,
           email_contato: emailContato.trim() || null,
+          usuario_id: editando.usuario_id || null,
           ativo,
         });
 
-        // Sincroniza associação N:N usando os endpoints de associar/desassociar
-        const idsAntigos = new Set(editando.especialidades.map((e) => e.id));
-        const idsNovos = new Set(especialidadesSelecionadas);
-        const adicionar = [...idsNovos].filter((id) => !idsAntigos.has(id));
-        const remover = [...idsAntigos].filter((id) => !idsNovos.has(id));
-
-        if (adicionar.length > 0) {
-          await associarEspecialidades(editando.id, adicionar);
-        }
-        if (remover.length > 0) {
-          await desassociarEspecialidades(editando.id, remover);
-        }
+        await definirEspecialidadesProfissional(
+          editando,
+          especialidadesSelecionadas
+        );
 
         showToast("Profissional atualizado com sucesso.");
       } else {
@@ -198,7 +302,6 @@ export default function ProfissionaisAdmin() {
           title={
             editando ? `Editando: ${editando.nome}` : "Novo profissional"
           }
-          description="Selecione uma ou mais especialidades para vincular ao profissional."
         >
           <form className="admin-form" onSubmit={handleSubmit}>
             <div>
@@ -218,13 +321,13 @@ export default function ProfissionaisAdmin() {
 
             <div>
               <label className="form-label" htmlFor="prof-doc">
-                Documento de registro (CRM, CREFITO, CRFa, CRP...)
+                Registro profissional (CRM, CREFITO, CRFa, CRP...)
               </label>
               <input
                 id="prof-doc"
                 type="text"
                 className="form-input"
-                placeholder="Ex.: CRFa-12345"
+                placeholder="Ex.: CRM-123456"
                 maxLength={50}
                 value={documentoRegistro}
                 onChange={(e) => setDocumentoRegistro(e.target.value)}
@@ -233,7 +336,7 @@ export default function ProfissionaisAdmin() {
 
             <div>
               <label className="form-label" htmlFor="prof-email">
-                E-mail de contato / vínculo (opcional)
+                E-mail (opcional)
               </label>
               <input
                 id="prof-email"
@@ -263,16 +366,10 @@ export default function ProfissionaisAdmin() {
 
             <div>
               <span className="form-label">
-                Especialidades ({especialidadesSelecionadas.length}{" "}
-                selecionada(s))
+                Especialidades ({especialidadesSelecionadas.length})
               </span>
 
-              {especialidades.length === 0 ? (
-                <p className="field-help">
-                  Nenhuma especialidade cadastrada ainda. Cadastre em{" "}
-                  <strong>Especialidades</strong> antes de vincular.
-                </p>
-              ) : (
+              {especialidades.length > 0 && (
                 <div
                   className="chip-selector"
                   role="group"
@@ -297,6 +394,29 @@ export default function ProfissionaisAdmin() {
                   })}
                 </div>
               )}
+
+              <div className="admin-quick-specialty-row">
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Nova especialidade..."
+                  maxLength={100}
+                  value={espInlineProfId ? "" : novaEspForm}
+                  onChange={(e) => {
+                    if (espInlineProfId) setEspInlineProfId(null);
+                    setNovaEspForm(e.target.value);
+                  }}
+                />
+                <Btn
+                  type="button"
+                  variant="outline"
+                  size="small"
+                  disabled={criandoEsp || !novaEspForm.trim()}
+                  onClick={() => handleCriarEspecialidadeRapida(false)}
+                >
+                  + Criar
+                </Btn>
+              </div>
             </div>
 
             <label className="checkbox-row">
@@ -307,10 +427,6 @@ export default function ProfissionaisAdmin() {
               />
               <span>
                 <strong>Profissional ativo</strong>
-                <small>
-                  Profissionais inativos não aparecem na busca de horários
-                  disponíveis.
-                </small>
               </span>
             </label>
 
@@ -331,7 +447,7 @@ export default function ProfissionaisAdmin() {
 
               {editando && (
                 <Btn variant="secondary" onClick={limparFormulario}>
-                  Cancelar edição
+                  Cancelar
                 </Btn>
               )}
             </div>
@@ -340,7 +456,7 @@ export default function ProfissionaisAdmin() {
 
         <Card
           title="Profissionais cadastrados"
-          description={`${profissionais.length} profissional(is) listado(s)`}
+          description={`${profissionaisFiltrados.length} profissional(is)`}
         >
           <div className="admin-filters">
             <label className="search-field">
@@ -386,81 +502,167 @@ export default function ProfissionaisAdmin() {
             <div className="empty-state">
               <strong>Carregando profissionais...</strong>
             </div>
-          ) : profissionais.length === 0 ? (
+          ) : profissionaisFiltrados.length === 0 ? (
             <div className="empty-state">
               <span className="empty-state-icon">✚</span>
               <strong>Nenhum profissional encontrado</strong>
-              <p>
-                Cadastre um profissional ao lado ou ajuste os filtros de busca.
-              </p>
             </div>
           ) : (
             <div className="records-list">
-              {profissionais.map((prof) => (
-                <article className="record-list-row" key={prof.id}>
-                  <div
-                    className={`patient-avatar ${
-                      prof.ativo ? "avatar-mint" : "avatar-peach"
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {iniciais(prof.nome)}
-                  </div>
-
-                  <div className="record-list-patient">
-                    <div className="admin-title-row">
-                      <strong>{prof.nome}</strong>
-                      <span
-                        className={`status-pill ${
-                          prof.ativo ? "status-confirmed" : "status-cancelled"
+              {profissionaisFiltrados.map((prof) => {
+                const editandoEsp = espInlineProfId === prof.id;
+                return (
+                  <div key={prof.id} className="admin-prof-row-stack">
+                    <article className="record-list-row">
+                      <div
+                        className={`patient-avatar ${
+                          prof.ativo ? "avatar-mint" : "avatar-peach"
                         }`}
+                        aria-hidden="true"
                       >
-                        {prof.ativo ? "Ativo" : "Inativo"}
-                      </span>
-                    </div>
-
-                    <span>Registro: {prof.documento_registro}{prof.telefone ? ` · Tel.: ${prof.telefone}` : ""}{prof.email_contato ? ` · ${prof.email_contato}` : ""}</span>
-
-                    {prof.especialidades.length > 0 ? (
-                      <div className="tag-list">
-                        {prof.especialidades.map((esp) => (
-                          <span key={esp.id} className="specialty-tag">
-                            {esp.nome}
-                          </span>
-                        ))}
+                        {iniciais(prof.nome)}
                       </div>
-                    ) : (
-                      <small>Sem especialidades vinculadas</small>
+
+                      <div className="record-list-patient">
+                        <div className="admin-title-row">
+                          <strong>{prof.nome}</strong>
+                          <span
+                            className={`status-pill ${
+                              prof.ativo
+                                ? "status-confirmed"
+                                : "status-cancelled"
+                            }`}
+                          >
+                            {prof.ativo ? "Ativo" : "Inativo"}
+                          </span>
+                        </div>
+
+                        <span>
+                          Registro: {prof.documento_registro}
+                          {prof.telefone ? ` · Tel.: ${prof.telefone}` : ""}
+                          {prof.email_contato ? ` · ${prof.email_contato}` : ""}
+                        </span>
+
+                        {(prof.especialidades || []).length > 0 ? (
+                          <div className="tag-list">
+                            {prof.especialidades.map((esp) => (
+                              <span key={esp.id} className="specialty-tag">
+                                {esp.nome}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <small>Sem especialidade</small>
+                        )}
+                      </div>
+
+                      <div className="admin-row-actions">
+                        <Btn
+                          variant={editandoEsp ? "primary" : "outline"}
+                          size="small"
+                          onClick={() => abrirEdicaoEspecialidadesInline(prof)}
+                        >
+                          ✦ Especialidades
+                        </Btn>
+
+                        <Btn
+                          variant="outline"
+                          size="small"
+                          onClick={() => iniciarEdicao(prof)}
+                        >
+                          Editar
+                        </Btn>
+
+                        <Btn
+                          variant={prof.ativo ? "danger" : "primary"}
+                          size="small"
+                          onClick={() => handleAlternarStatus(prof)}
+                        >
+                          {prof.ativo ? "Inativar" : "Ativar"}
+                        </Btn>
+
+                        <Btn
+                          variant="ghost"
+                          size="small"
+                          onClick={() => handleRemover(prof)}
+                        >
+                          Excluir
+                        </Btn>
+                      </div>
+                    </article>
+
+                    {editandoEsp && (
+                      <div className="admin-inline-specialties-panel">
+                        <div className="admin-inline-specialties-header">
+                          <strong>Especialidades de {prof.nome}</strong>
+                          <div className="admin-inline-specialties-actions">
+                            <Btn
+                              size="small"
+                              disabled={salvandoEspInline}
+                              onClick={() =>
+                                handleSalvarEspecialidadesInline(prof)
+                              }
+                            >
+                              {salvandoEspInline ? "Salvando..." : "Salvar"}
+                            </Btn>
+                            <Btn
+                              variant="secondary"
+                              size="small"
+                              onClick={() => setEspInlineProfId(null)}
+                            >
+                              Cancelar
+                            </Btn>
+                          </div>
+                        </div>
+
+                        <div className="chip-selector">
+                          {especialidades.map((esp) => {
+                            const marcada = espInlineIds.includes(esp.id);
+                            return (
+                              <button
+                                key={esp.id}
+                                type="button"
+                                aria-pressed={marcada}
+                                onClick={() =>
+                                  toggleEspecialidadeInline(esp.id)
+                                }
+                                className={`chip-option ${
+                                  marcada ? "chip-option-active" : ""
+                                }`}
+                              >
+                                <span>{marcada ? "✓" : "+"}</span>
+                                <span>{esp.nome}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="admin-quick-specialty-row">
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="Adicionar nova especialidade..."
+                            maxLength={100}
+                            value={novaEspForm}
+                            onChange={(e) => setNovaEspForm(e.target.value)}
+                          />
+                          <Btn
+                            type="button"
+                            variant="outline"
+                            size="small"
+                            disabled={criandoEsp || !novaEspForm.trim()}
+                            onClick={() =>
+                              handleCriarEspecialidadeRapida(true)
+                            }
+                          >
+                            + Criar
+                          </Btn>
+                        </div>
+                      </div>
                     )}
                   </div>
-
-                  <div className="admin-row-actions">
-                    <Btn
-                      variant="outline"
-                      size="small"
-                      onClick={() => iniciarEdicao(prof)}
-                    >
-                      Editar
-                    </Btn>
-
-                    <Btn
-                      variant={prof.ativo ? "danger" : "primary"}
-                      size="small"
-                      onClick={() => handleAlternarStatus(prof)}
-                    >
-                      {prof.ativo ? "Inativar" : "Ativar"}
-                    </Btn>
-
-                    <Btn
-                      variant="ghost"
-                      size="small"
-                      onClick={() => handleRemover(prof)}
-                    >
-                      Excluir
-                    </Btn>
-                  </div>
-                </article>
-              ))}
+                );
+              })}
             </div>
           )}
         </Card>
@@ -468,4 +670,3 @@ export default function ProfissionaisAdmin() {
     </div>
   );
 }
-

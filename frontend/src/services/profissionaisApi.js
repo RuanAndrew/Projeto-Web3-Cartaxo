@@ -166,6 +166,11 @@ export const associarEspecialidades = (profissionalId, especialidadeIds) =>
     method: "POST",
     body: { especialidade_ids: especialidadeIds },
   });
+export const substituirEspecialidades = (profissionalId, especialidadeIds) =>
+  request(`/profissionais/${profissionalId}/especialidades`, {
+    method: "PUT",
+    body: { especialidade_ids: especialidadeIds },
+  });
 export const desassociarEspecialidades = (profissionalId, especialidadeIds) => {
   const params = new URLSearchParams();
   especialidadeIds.forEach((id) => params.append("especialidade_ids", String(id)));
@@ -174,6 +179,113 @@ export const desassociarEspecialidades = (profissionalId, especialidadeIds) => {
     { method: "DELETE" }
   );
 };
+
+export async function definirEspecialidadesProfissional(profissional, novosIds) {
+  const limpos = Array.from(
+    new Set(
+      (Array.isArray(novosIds) ? novosIds : [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isInteger(id) && id > 0)
+    )
+  );
+  if (limpos.length > 0) {
+    return substituirEspecialidades(profissional.id, limpos);
+  }
+  const atuais = Array.isArray(profissional?.especialidades)
+    ? profissional.especialidades.map((e) => Number(e.id)).filter(Boolean)
+    : [];
+  if (atuais.length > 0) {
+    return desassociarEspecialidades(profissional.id, atuais);
+  }
+  return profissional;
+}
+
+export async function sincronizarUsuariosProfissionais(
+  usuariosAuth,
+  listaProfissionaisExistentes = null
+) {
+  const medicos = (Array.isArray(usuariosAuth) ? usuariosAuth : []).filter(
+    (u) => u && u.perfil === "PROFISSIONAL"
+  );
+  const profs = Array.isArray(listaProfissionaisExistentes)
+    ? listaProfissionaisExistentes
+    : await listarProfissionais();
+
+  if (medicos.length === 0) {
+    return profs;
+  }
+
+  let houveAlteracao = false;
+
+  for (const u of medicos) {
+    const uid = String(u.id || "").trim();
+    const uemail = String(u.email || "").trim().toLowerCase();
+    const unome = String(u.nome || "").trim().toLowerCase();
+
+    const existente = profs.find((p) => {
+      if (uid && String(p.usuario_id || "").trim() === uid) return true;
+      if (uemail && String(p.email_contato || "").trim().toLowerCase() === uemail) {
+        return true;
+      }
+      if (unome && String(p.nome || "").trim().toLowerCase() === unome) {
+        return true;
+      }
+      return false;
+    });
+
+    if (existente) {
+      const patch = {};
+      if (uid && existente.usuario_id !== uid) {
+        patch.usuario_id = uid;
+      }
+      if (u.email && !existente.email_contato) {
+        patch.email_contato = u.email;
+      }
+      if (Object.keys(patch).length > 0) {
+        try {
+          await atualizarContatoProfissional(existente.id, patch);
+          houveAlteracao = true;
+        } catch {
+          /* mantém registro atual se falhar */
+        }
+      }
+    } else {
+      const cpfDigitos = String(u.cpf || "").replace(/\D/g, "");
+      const sufixoUid = uid.replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toUpperCase();
+      const docBase =
+        cpfDigitos.length >= 6
+          ? `CRM-${cpfDigitos.slice(0, 6)}`
+          : `CRM-${sufixoUid || Math.floor(100000 + Math.random() * 900000)}`;
+      try {
+        await criarProfissional({
+          nome: u.nome,
+          documento_registro: docBase,
+          email_contato: u.email || null,
+          usuario_id: uid || null,
+          ativo: u.status === "ATIVO",
+          especialidade_ids: [],
+        });
+        houveAlteracao = true;
+      } catch {
+        try {
+          await criarProfissional({
+            nome: u.nome,
+            documento_registro: `${docBase}-${sufixoUid.slice(0, 3) || "ALT"}`,
+            email_contato: u.email || null,
+            usuario_id: uid || null,
+            ativo: u.status === "ATIVO",
+            especialidade_ids: [],
+          });
+          houveAlteracao = true;
+        } catch {
+          /* ignora se já criado concorrentemente */
+        }
+      }
+    }
+  }
+
+  return houveAlteracao ? listarProfissionais() : profs;
+}
 
 // Disponibilidades / Agenda (UC07 e UC08)
 export const listarDisponibilidades = (profissionalId) =>

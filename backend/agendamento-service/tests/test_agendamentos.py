@@ -148,6 +148,17 @@ async def test_rejeitar_data_no_passado(client: AsyncClient):
     resp = await client.post("/agendamentos", json=payload, headers=headers)
     assert resp.status_code == 422
 
+    # Mesmo com segundos/microssegundos zerados no mesmo dia, horário que já passou deve retornar 422
+    horario_passado_hoje = (
+        datetime.now(timezone.utc) - timedelta(minutes=30)
+    ).replace(second=0, microsecond=0)
+    resp_mesmo_dia = await client.post(
+        "/agendamentos",
+        json={**payload, "data_hora": horario_passado_hoje.isoformat()},
+        headers=headers,
+    )
+    assert resp_mesmo_dia.status_code == 422
+
 
 async def test_paciente_nao_pode_agendar_para_outro_paciente(client: AsyncClient):
     meu_id = uuid.uuid4()

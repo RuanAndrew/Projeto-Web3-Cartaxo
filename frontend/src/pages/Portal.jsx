@@ -151,8 +151,36 @@ function horaParaMinutos(horaStr = "") {
   return h * 60 + m;
 }
 
+function calcularJanelasDeDisponibilidade(disponibilidades, dataIso) {
+  const diaSem = diaSemanaDeData(dataIso);
+  const validas = (Array.isArray(disponibilidades) ? disponibilidades : [])
+    .map((f) => ({
+      ...f,
+      inicioMin: horaParaMinutos(f.horario_inicio || f.hora_inicio),
+      fimMin: horaParaMinutos(f.horario_fim || f.hora_fim),
+    }))
+    .filter((f) => f.fimMin - f.inicioMin >= 30);
+
+  const faixasDoDia = validas.filter((d) =>
+    d.data_atendimento ? d.data_atendimento === dataIso : d.dia_semana === diaSem
+  );
+
+  if (faixasDoDia.length > 0) {
+    return faixasDoDia.map((f) => ({ inicio: f.inicioMin, fim: f.fimMin }));
+  }
+
+  const temGradeSemanal = validas.some((d) => !d.data_atendimento);
+  if (!temGradeSemanal) {
+    return [{ inicio: 8 * 60, fim: 17 * 60 }];
+  }
+
+  return [];
+}
+
 function SeletorAgendaProfissional({
   profissionalId,
+  profissionalRegistroId = null,
+  profissionalUuid = null,
   dataSelecionada,
   horarioSelecionado,
   onSelecionarData,
@@ -169,18 +197,25 @@ function SeletorAgendaProfissional({
   });
 
   useEffect(() => {
-    if (!profissionalId) {
+    if (!profissionalId && !profissionalUuid) {
       setDisponibilidades([]);
       setOcupados([]);
       return;
     }
 
-    const profUuid = normalizarUuid(profissionalId, "22222222-2222-4222-8222-");
+    const idDisp =
+      profissionalRegistroId ||
+      (/^\d+$/.test(String(profissionalId || "").trim())
+        ? profissionalId
+        : null);
+    const profUuid =
+      profissionalUuid ||
+      normalizarUuid(profissionalId, "22222222-2222-4222-8222-");
     let ativo = true;
     setCarregando(true);
 
     Promise.all([
-      listarDisponibilidades(profissionalId).catch(() => []),
+      idDisp ? listarDisponibilidades(idDisp).catch(() => []) : Promise.resolve([]),
       fetchComSessao(`${API_URL}/agendamentos/profissionais/${profUuid}/ocupados`)
         .then(async (r) => (r.ok ? r.json() : []))
         .catch(() => []),
@@ -197,30 +232,18 @@ function SeletorAgendaProfissional({
     return () => {
       ativo = false;
     };
-  }, [profissionalId]);
+  }, [profissionalId, profissionalRegistroId, profissionalUuid]);
 
   const calcularSlots = useMemo(() => {
     const hoje = hojeIso();
     const ignoreTs = ignorarHorarioIso ? new Date(ignorarHorarioIso).getTime() : null;
 
     return (dataIso) => {
-      if (!profissionalId || !dataIso || dataIso < hoje) return [];
+      if ((!profissionalId && !profissionalUuid) || !dataIso || dataIso < hoje) {
+        return [];
+      }
 
-      const diaSem = diaSemanaDeData(dataIso);
-      const faixasDoDia = disponibilidades.filter((d) => {
-        if (d.data_atendimento) return d.data_atendimento === dataIso;
-        return d.dia_semana === diaSem;
-      });
-
-      const janelas =
-        faixasDoDia.length > 0
-          ? faixasDoDia.map((f) => ({
-              inicio: horaParaMinutos(f.horario_inicio || f.hora_inicio),
-              fim: horaParaMinutos(f.horario_fim || f.hora_fim),
-            }))
-          : disponibilidades.length === 0
-            ? [{ inicio: 8 * 60, fim: 18 * 60 }]
-            : [];
+      const janelas = calcularJanelasDeDisponibilidade(disponibilidades, dataIso);
 
       const intervalosOcupados = ocupados
         .filter((oc) => {
@@ -269,18 +292,22 @@ function SeletorAgendaProfissional({
 
   const resumoDias = useMemo(() => {
     const mapa = {};
-    if (!profissionalId) return mapa;
+    if (!profissionalId && !profissionalUuid) return mapa;
     for (const cel of celulasMes) {
       if (!cel) continue;
       const slots = calcularSlots(cel.dataIso);
       const livres = slots.filter((s) => s.disponivel).length;
+      const encerrados = slots.filter((s) => s.motivo === "Encerrado").length;
+      const encerradoHoje =
+        slots.length > 0 && livres === 0 && encerrados === slots.length;
       mapa[cel.dataIso] = {
         livres,
-        atende: slots.length > 0,
+        atende: slots.length > 0 && !encerradoHoje,
+        encerradoHoje,
       };
     }
     return mapa;
-  }, [celulasMes, profissionalId, calcularSlots]);
+  }, [celulasMes, profissionalId, profissionalUuid, calcularSlots]);
 
   const gradeDia = useMemo(
     () => calcularSlots(dataSelecionada),
@@ -439,9 +466,11 @@ function SeletorAgendaProfissional({
                     ? ""
                     : temVaga
                       ? `${info.livres} livre${info.livres > 1 ? "s" : ""}`
-                      : lotado
-                        ? "Lotado"
-                        : "—"}
+                      : info.encerradoHoje
+                        ? "Encerrado"
+                        : lotado
+                          ? "Lotado"
+                          : "—"}
                 </small>
               </button>
             );
@@ -570,6 +599,19 @@ export default function Portal() {
     return { ano: d.getFullYear(), mes: d.getMonth() };
   });
 
+  const resolverUuidDoProfissional = useMemo(() => {
+    return (profIdOuUuid) => {
+      const chave = String(profIdOuUuid || "").trim();
+      if (!chave) return "";
+      if (UUID_REGEX.test(chave)) return chave;
+      const idx = profissionais.findIndex((p) => String(p.id) === chave);
+      if (idx >= 0) {
+        return resolverUuidProfissional(profissionais[idx], idx);
+      }
+      return normalizarUuid(chave, "22222222-2222-4222-8222-");
+    };
+  }, [profissionais]);
+
   useEffect(() => {
     const profId = novoAgendamento.profissional_id;
     if (!profId) {
@@ -577,7 +619,11 @@ export default function Portal() {
       return;
     }
 
-    const profUuid = normalizarUuid(profId, "22222222-2222-4222-8222-");
+    const profUuid = resolverUuidDoProfissional(profId);
+    if (!profUuid) {
+      setHorariosOcupadosProf([]);
+      return;
+    }
     let ativo = true;
     setCarregandoOcupados(true);
     fetchComSessao(
@@ -602,7 +648,7 @@ export default function Portal() {
     return () => {
       ativo = false;
     };
-  }, [novoAgendamento.profissional_id]);
+  }, [novoAgendamento.profissional_id, resolverUuidDoProfissional]);
 
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -814,21 +860,10 @@ export default function Portal() {
         return [];
       }
 
-      const diaSem = diaSemanaDeData(dataIso);
-      const faixasDoDia = disponibilidadesProf.filter((d) => {
-        if (d.data_atendimento) return d.data_atendimento === dataIso;
-        return d.dia_semana === diaSem;
-      });
-
-      const janelas =
-        faixasDoDia.length > 0
-          ? faixasDoDia.map((f) => ({
-              inicio: horaParaMinutos(f.horario_inicio || f.hora_inicio),
-              fim: horaParaMinutos(f.horario_fim || f.hora_fim),
-            }))
-          : disponibilidadesProf.length === 0
-            ? [{ inicio: 8 * 60, fim: 18 * 60 }]
-            : [];
+      const janelas = calcularJanelasDeDisponibilidade(
+        disponibilidadesProf,
+        dataIso
+      );
 
       const intervalosOcupados = horariosOcupadosProf
         .filter((oc) => extrairDataLocalIso(oc.data_hora) === dataIso)
@@ -879,15 +914,52 @@ export default function Portal() {
       const slots = calcularSlotsParaData(cel.dataIso);
       const livres = slots.filter((s) => s.disponivel).length;
       const ocupados = slots.filter((s) => s.motivo === "Ocupado").length;
+      const encerrados = slots.filter((s) => s.motivo === "Encerrado").length;
+      const encerradoHoje =
+        slots.length > 0 && livres === 0 && encerrados === slots.length;
       mapa[cel.dataIso] = {
         total: slots.length,
         livres,
         ocupados,
-        atende: slots.length > 0,
+        atende: slots.length > 0 && !encerradoHoje,
+        encerradoHoje,
       };
     }
     return mapa;
   }, [celulasMesPaciente, novoAgendamento.profissional_id, calcularSlotsParaData]);
+
+  useEffect(() => {
+    if (!novoAgendamento.profissional_id || carregandoDisp || carregandoOcupados) {
+      return;
+    }
+    const hoje = hojeIso();
+    const dataAtual = novoAgendamento.data;
+    const infoAtual = dataAtual ? resumoDiasMes[dataAtual] : null;
+    if (dataAtual && dataAtual >= hoje && infoAtual && infoAtual.livres > 0) {
+      return;
+    }
+
+    const primeiroDiaLivre = celulasMesPaciente.find(
+      (cel) =>
+        cel &&
+        cel.dataIso >= hoje &&
+        (resumoDiasMes[cel.dataIso]?.livres || 0) > 0
+    );
+    if (primeiroDiaLivre) {
+      setNovoAgendamento((prev) =>
+        prev.data === primeiroDiaLivre.dataIso
+          ? prev
+          : { ...prev, data: primeiroDiaLivre.dataIso, horario: "" }
+      );
+    }
+  }, [
+    novoAgendamento.profissional_id,
+    novoAgendamento.data,
+    carregandoDisp,
+    carregandoOcupados,
+    celulasMesPaciente,
+    resumoDiasMes,
+  ]);
 
   const gradeHorariosDisponiveis = useMemo(
     () => calcularSlotsParaData(novoAgendamento.data),
@@ -941,9 +1013,8 @@ export default function Portal() {
       pacienteRaw,
       "11111111-1111-4111-8111-"
     );
-    const profissionalId = normalizarUuid(
-      novoAgendamento.profissional_id,
-      "22222222-2222-4222-8222-"
+    const profissionalId = resolverUuidDoProfissional(
+      novoAgendamento.profissional_id
     );
 
     setSalvandoAgendamento(true);
@@ -1149,13 +1220,30 @@ export default function Portal() {
                   <span>Especialidade</span>
                   <select
                     value={novoAgendamento.especialidade_id}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const espId = e.target.value;
+                      const compat = !espId
+                        ? profissionais
+                        : profissionais.filter((p) =>
+                            Array.isArray(p.especialidades)
+                              ? p.especialidades.some(
+                                  (esp) => String(esp.id) === String(espId)
+                                )
+                              : false
+                          );
                       setNovoAgendamento((prev) => ({
                         ...prev,
-                        especialidade_id: e.target.value,
-                        profissional_id: "",
-                      }))
-                    }
+                        especialidade_id: espId,
+                        profissional_id: compat.some(
+                          (p) => String(p.id) === String(prev.profissional_id)
+                        )
+                          ? prev.profissional_id
+                          : compat[0]
+                            ? String(compat[0].id)
+                            : "",
+                        horario: "",
+                      }));
+                    }}
                   >
                     <option value="">Todas as especialidades</option>
                     {especialidades.map((esp) => (
@@ -1188,18 +1276,11 @@ export default function Portal() {
                     ))}
                   </select>
                 ) : (
-                  <input
-                    type="text"
-                    placeholder="ID do profissional"
-                    value={novoAgendamento.profissional_id}
-                    onChange={(e) =>
-                      setNovoAgendamento((prev) => ({
-                        ...prev,
-                        profissional_id: e.target.value,
-                      }))
-                    }
-                    required
-                  />
+                  <select value="" disabled>
+                    <option value="">
+                      Nenhum profissional nesta especialidade
+                    </option>
+                  </select>
                 )}
               </label>
 
@@ -1386,9 +1467,11 @@ export default function Portal() {
                               ? ""
                               : temVaga
                                 ? `${info.livres} livre${info.livres > 1 ? "s" : ""}`
-                                : lotado
-                                  ? "Lotado"
-                                  : "—"}
+                                : info.encerradoHoje
+                                  ? "Encerrado"
+                                  : lotado
+                                    ? "Lotado"
+                                    : "—"}
                           </small>
                         </button>
                       );
@@ -1742,6 +1825,14 @@ export default function Portal() {
 
                         <SeletorAgendaProfissional
                           profissionalId={consulta.profissional_id}
+                          profissionalRegistroId={
+                            mapaProfissionais.get(
+                              String(consulta.profissional_id || "").toLowerCase()
+                            )?.id || null
+                          }
+                          profissionalUuid={resolverUuidDoProfissional(
+                            consulta.profissional_id
+                          )}
                           dataSelecionada={remarcarForm.data}
                           horarioSelecionado={remarcarForm.horario}
                           ignorarHorarioIso={consulta.data_hora}

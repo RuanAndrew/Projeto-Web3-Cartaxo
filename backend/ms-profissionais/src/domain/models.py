@@ -57,6 +57,7 @@ class Profissional(Base):
     documento_registro: Mapped[str] = mapped_column(String(50), unique=True, index=True)
     telefone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     email_contato: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    usuario_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     ativo: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
     # N:N

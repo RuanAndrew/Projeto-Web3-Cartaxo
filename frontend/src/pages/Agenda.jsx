@@ -1140,6 +1140,11 @@ export default function Agenda() {
       return;
     }
 
+    if (dataHora <= new Date()) {
+      showToast("Não é permitido agendar consulta em data ou horário que já passou.");
+      return;
+    }
+
     const linkLimpo = formData.link_teleconsulta.trim();
     if (
       formData.modalidade === "teleconsulta" &&

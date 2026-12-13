@@ -5,7 +5,7 @@ import Btn from "../../components/Btn.jsx";
 import { useToast } from "../../components/ToastProvider.jsx";
 import { cadastrarUsuario } from "../../services/autenticacao.js";
 import {
-  associarEspecialidades,
+  criarEspecialidade,
   criarProfissional,
   listarEspecialidades,
 } from "../../services/profissionaisApi.js";
@@ -73,7 +73,7 @@ const initialForm = {
   senha: "",
   confirmarSenha: "",
   documento_registro: "",
-  especialidade_id: "",
+  especialidade_ids: [],
   data_nascimento: "",
   telefone_principal: "",
 };
@@ -91,6 +91,8 @@ export default function CadastroUsuariosAdmin() {
   const [form, setForm] = useState(initialForm);
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [especialidades, setEspecialidades] = useState([]);
+  const [novaEspecialidade, setNovaEspecialidade] = useState("");
+  const [criandoEsp, setCriandoEsp] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const [usuarioCriado, setUsuarioCriado] = useState(null);
@@ -121,6 +123,46 @@ export default function CadastroUsuariosAdmin() {
       confirmarSenha: nova,
     }));
     setMostrarSenha(true);
+  }
+
+  function toggleEspecialidadeCadastro(id) {
+    setForm((curr) => {
+      const atuais = Array.isArray(curr.especialidade_ids)
+        ? curr.especialidade_ids
+        : [];
+      return {
+        ...curr,
+        especialidade_ids: atuais.includes(id)
+          ? atuais.filter((item) => item !== id)
+          : [...atuais, id],
+      };
+    });
+  }
+
+  async function handleCriarEspecialidadeRapida() {
+    const limpo = novaEspecialidade.trim();
+    if (!limpo || criandoEsp) return;
+    setCriandoEsp(true);
+    try {
+      const criada = await criarEspecialidade(limpo);
+      setEspecialidades((atuais) =>
+        [...atuais, criada].sort((a, b) =>
+          a.nome.localeCompare(b.nome, "pt-BR")
+        )
+      );
+      setForm((curr) => ({
+        ...curr,
+        especialidade_ids: (curr.especialidade_ids || []).includes(criada.id)
+          ? curr.especialidade_ids
+          : [...(curr.especialidade_ids || []), criada.id],
+      }));
+      setNovaEspecialidade("");
+      showToast(`Especialidade "${criada.nome}" criada.`);
+    } catch (err) {
+      showToast(err.message || "Erro ao criar especialidade.");
+    } finally {
+      setCriandoEsp(false);
+    }
   }
 
   async function handleSubmit(event) {
@@ -179,20 +221,38 @@ export default function CadastroUsuariosAdmin() {
 
       // 2. Se for Médico (PROFISSIONAL), registra também no ms-profissionais
       if (perfilAtivo === "PROFISSIONAL") {
+        const espIds = Array.isArray(form.especialidade_ids)
+          ? form.especialidade_ids.map(Number).filter(Boolean)
+          : [];
+        const docInformado = form.documento_registro.trim();
         try {
-          const novoProf = await criarProfissional({
+          await criarProfissional({
             nome: nomeLimpo,
             email_contato: emailLimpo,
-            documento_registro: form.documento_registro.trim(),
+            documento_registro: docInformado,
+            usuario_id: String(contaCriada.id),
             ativo: true,
+            especialidade_ids: espIds,
           });
-          if (novoProf?.id && form.especialidade_id) {
-            await associarEspecialidades(novoProf.id, [
-              Number(form.especialidade_id),
-            ]);
-          }
         } catch {
-          /* Conta de login já foi criada com sucesso no auth-service */
+          const sufixo = String(contaCriada.id || "")
+            .replace(/[^a-zA-Z0-9]/g, "")
+            .slice(0, 4)
+            .toUpperCase();
+          try {
+            await criarProfissional({
+              nome: nomeLimpo,
+              email_contato: emailLimpo,
+              documento_registro: `${docInformado}-${sufixo || "NOVO"}`,
+              usuario_id: String(contaCriada.id),
+              ativo: true,
+              especialidade_ids: espIds,
+            });
+          } catch {
+            showToast(
+              "Login criado; vincule o registro clínico na aba Profissionais."
+            );
+          }
         }
       }
 
@@ -464,22 +524,57 @@ export default function CadastroUsuariosAdmin() {
                   />
                 </label>
 
-                <label className="patient-field">
-                  <span>Especialidade principal</span>
-                  <select
-                    value={form.especialidade_id}
-                    onChange={(e) =>
-                      setForm({ ...form, especialidade_id: e.target.value })
-                    }
-                  >
-                    <option value="">Selecione uma especialidade...</option>
-                    {especialidades.map((esp) => (
-                      <option key={esp.id} value={esp.id}>
-                        {esp.nome}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="patient-field patient-span-2">
+                  <span>
+                    Especialidades ({(form.especialidade_ids || []).length})
+                  </span>
+                  {especialidades.length > 0 && (
+                    <div
+                      className="chip-selector"
+                      role="group"
+                      aria-label="Selecionar especialidades do médico"
+                    >
+                      {especialidades.map((esp) => {
+                        const marcada = (form.especialidade_ids || []).includes(
+                          esp.id
+                        );
+                        return (
+                          <button
+                            key={esp.id}
+                            type="button"
+                            aria-pressed={marcada}
+                            onClick={() => toggleEspecialidadeCadastro(esp.id)}
+                            className={`chip-option ${
+                              marcada ? "chip-option-active" : ""
+                            }`}
+                          >
+                            <span>{marcada ? "✓" : "+"}</span>
+                            <span>{esp.nome}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="admin-quick-specialty-row">
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="Nova especialidade..."
+                      maxLength={100}
+                      value={novaEspecialidade}
+                      onChange={(e) => setNovaEspecialidade(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline"
+                      disabled={criandoEsp || !novaEspecialidade.trim()}
+                      onClick={handleCriarEspecialidadeRapida}
+                    >
+                      + Criar
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}

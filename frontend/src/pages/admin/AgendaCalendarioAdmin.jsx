@@ -584,6 +584,25 @@ export default function AgendaCalendarioAdmin() {
     return ocupados;
   }, [catalogoComercial, itensDoDiaSelecionado]);
 
+  const slotsPassadosNoDiaSelecionado = useMemo(() => {
+    const passados = new Set();
+    if (!dataSelecionada) return passados;
+    if (dataSelecionada < hoje) {
+      for (const item of catalogoComercial) passados.add(item.key);
+      return passados;
+    }
+    if (dataSelecionada === hoje) {
+      const agora = new Date();
+      const minAgora = agora.getHours() * 60 + agora.getMinutes();
+      for (const item of catalogoComercial) {
+        if (horarioParaMinutos(item.inicio) <= minAgora) {
+          passados.add(item.key);
+        }
+      }
+    }
+    return passados;
+  }, [catalogoComercial, dataSelecionada, hoje]);
+
   function mudarMes(delta) {
     setAnoMes((atual) => {
       const novaData = new Date(atual.ano, atual.mes + delta, 1);
@@ -598,7 +617,12 @@ export default function AgendaCalendarioAdmin() {
   }
 
   function toggleSlotNovo(key) {
-    if (slotsOcupadosNoDiaSelecionado.has(key)) return;
+    if (
+      slotsOcupadosNoDiaSelecionado.has(key) ||
+      slotsPassadosNoDiaSelecionado.has(key)
+    ) {
+      return;
+    }
     setSlotsParaAdicionar((atuais) =>
       atuais.includes(key)
         ? atuais.filter((k) => k !== key)
@@ -613,20 +637,28 @@ export default function AgendaCalendarioAdmin() {
       return;
     }
 
-    const escolhidos = catalogoComercial.filter((s) =>
-      slotsParaAdicionar.includes(s.key)
+    const escolhidos = catalogoComercial.filter(
+      (s) =>
+        slotsParaAdicionar.includes(s.key) &&
+        !slotsPassadosNoDiaSelecionado.has(s.key)
     );
-    if (escolhidos.length === 0) return;
+    if (escolhidos.length === 0) {
+      showToast("Selecione um horário futuro válido.");
+      return;
+    }
 
-    const diaSem = diaSemanaDeData(dataSelecionada);
     const profUuid = profissionalAtual.uuid || PROFISSIONAL_UUID_PADRAO;
 
     setSalvando(true);
     try {
       for (const s of escolhidos) {
-        const dataHoraIso = new Date(
-          `${dataSelecionada}T${s.inicio}:00`
-        ).toISOString();
+        const dtAlvo = new Date(`${dataSelecionada}T${s.inicio}:00`);
+        if (dtAlvo <= new Date()) {
+          throw new Error(
+            "Não é permitido agendar consulta em horário que já passou."
+          );
+        }
+        const dataHoraIso = dtAlvo.toISOString();
 
         const resp = await fetchComSessao(`${API_URL}/agendamentos`, {
           method: "POST",
@@ -647,17 +679,6 @@ export default function AgendaCalendarioAdmin() {
               ? dados.detail
               : "Não foi possível agendar a consulta."
           );
-        }
-
-        try {
-          await adicionarDisponibilidade(profissionalId, {
-            dia_semana: diaSem,
-            data_atendimento: dataSelecionada,
-            horario_inicio: s.inicio,
-            horario_fim: s.fim,
-          });
-        } catch {
-          /* ignora se faixa já existir */
         }
       }
 
@@ -1034,16 +1055,21 @@ export default function AgendaCalendarioAdmin() {
                       const ocupado = slotsOcupadosNoDiaSelecionado.has(
                         slot.key
                       );
+                      const passado = slotsPassadosNoDiaSelecionado.has(
+                        slot.key
+                      );
                       const selecionado = slotsParaAdicionar.includes(slot.key);
                       return (
                         <button
                           key={slot.key}
                           type="button"
-                          disabled={ocupado}
+                          disabled={ocupado || passado}
                           onClick={() => toggleSlotNovo(slot.key)}
                           className={`commercial-slot-chip ${
                             selecionado ? "commercial-slot-chip-selected" : ""
-                          } ${ocupado ? "commercial-slot-chip-occupied" : ""}`}
+                          } ${ocupado ? "commercial-slot-chip-occupied" : ""} ${
+                            passado ? "commercial-slot-chip-past" : ""
+                          }`}
                         >
                           <strong>
                             {slot.inicio} – {slot.fim}
@@ -1051,9 +1077,11 @@ export default function AgendaCalendarioAdmin() {
                           <small>
                             {ocupado
                               ? "Ocupado"
-                              : selecionado
-                                ? "✓ Selecionado"
-                                : `${duracaoMinutos} min`}
+                              : passado
+                                ? "Encerrado"
+                                : selecionado
+                                  ? "✓ Selecionado"
+                                  : `${duracaoMinutos} min`}
                           </small>
                         </button>
                       );

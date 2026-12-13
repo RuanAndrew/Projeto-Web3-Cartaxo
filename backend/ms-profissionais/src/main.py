@@ -23,6 +23,7 @@ async def lifespan(app: FastAPI):
         )
         conn.execute(text("ALTER TABLE profissionais ADD COLUMN IF NOT EXISTS telefone VARCHAR(30)"))
         conn.execute(text("ALTER TABLE profissionais ADD COLUMN IF NOT EXISTS email_contato VARCHAR(150)"))
+        conn.execute(text("ALTER TABLE profissionais ADD COLUMN IF NOT EXISTS usuario_id VARCHAR(64)"))
     yield
 
 

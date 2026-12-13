@@ -77,6 +77,7 @@ class ProfissionalCreate(BaseModel):
     documento_registro: DocumentoRegistro
     telefone: str | None = Field(default=None, max_length=30)
     email_contato: str | None = Field(default=None, max_length=150)
+    usuario_id: str | None = Field(default=None, max_length=64)
     ativo: bool = True
     especialidade_ids: list[int] = Field(default_factory=list)
 
@@ -88,6 +89,7 @@ class ProfissionalUpdate(BaseModel):
     documento_registro: DocumentoRegistro
     telefone: str | None = Field(default=None, max_length=30)
     email_contato: str | None = Field(default=None, max_length=150)
+    usuario_id: str | None = Field(default=None, max_length=64)
     ativo: bool
 
 
@@ -98,6 +100,7 @@ class ProfissionalPatch(BaseModel):
     documento_registro: DocumentoRegistro | None = None
     telefone: str | None = Field(default=None, max_length=30)
     email_contato: str | None = Field(default=None, max_length=150)
+    usuario_id: str | None = Field(default=None, max_length=64)
     ativo: bool | None = None
 
 
@@ -107,6 +110,7 @@ class ProfissionalRead(ORMModel):
     documento_registro: str
     telefone: str | None = None
     email_contato: str | None = None
+    usuario_id: str | None = None
     ativo: bool
     especialidades: list[EspecialidadeRead]
 
