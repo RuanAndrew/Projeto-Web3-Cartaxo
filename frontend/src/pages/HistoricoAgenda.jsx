@@ -1,24 +1,50 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import { useToast } from "../components/ToastProvider.jsx";
-import Card from "../components/Card.jsx";
 import Btn from "../components/Btn.jsx";
-import { listarProfissionais } from "../services/profissionaisApi.js";
+import { useToast } from "../components/ToastProvider.jsx";
+import {
+  diaSemanaDeData,
+  formatDataBR,
+  formatDataExtenso,
+  hojeIso,
+} from "../services/profissionaisApi.js";
 import {
   garantirSessaoValida,
   lerPayload,
   obterToken,
   removerToken,
 } from "../utils/auth.js";
-import {
-  UUID_REGEX,
-  resolverUuidProfissional,
-} from "../utils/profissionalUuid.js";
+import { UUID_REGEX } from "../utils/profissionalUuid.js";
 
 const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
+
+const NOMES_MESES = [
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+];
+
+const CABECALHO_SEMANA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+
+const FILTROS_STATUS = [
+  { id: "todos", label: "Todas" },
+  { id: "completed", label: "Realizadas" },
+  { id: "cancelled", label: "Canceladas" },
+  { id: "noshow", label: "Não compareceu" },
+  { id: "confirmed", label: "Programadas" },
+];
 
 async function fetchComSessao(url, options = {}) {
   let token = obterToken() || (await garantirSessaoValida());
@@ -60,53 +86,20 @@ function indexarPaciente(mapa, paciente) {
   }
 }
 
-function initialsFromName(name) {
-  const partes = String(name || "")
+function iniciaisDeNome(nome = "") {
+  const partes = String(nome || "")
     .trim()
     .split(/\s+/)
-    .map((part) => part.replace(/[^A-Za-zÀ-ÿ]/g, ""))
+    .map((p) => p.replace(/[^A-Za-zÀ-ÿ]/g, ""))
     .filter(Boolean);
   if (partes.length === 0) return "PC";
   if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
   return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
 }
 
-function formatDateShort(value) {
-  if (!value) return "Data não informada";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Data inválida";
-  return date.toLocaleDateString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
-
-function formatDateHeading(isoDate) {
-  if (!isoDate) return "";
-  const d = new Date(`${isoDate}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return isoDate;
-  return d.toLocaleDateString("pt-BR", {
-    weekday: "long",
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
-}
-
-function formatTime(value) {
-  if (!value) return "--:--";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "--:--";
-  return date.toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function obterDataLocalIso(value) {
-  if (!value) return "";
-  const d = new Date(value);
+function extrairDataLocalIso(isoDateTime) {
+  if (!isoDateTime) return "";
+  const d = new Date(isoDateTime);
   if (Number.isNaN(d.getTime())) return "";
   const ano = d.getFullYear();
   const mes = String(d.getMonth() + 1).padStart(2, "0");
@@ -114,237 +107,177 @@ function obterDataLocalIso(value) {
   return `${ano}-${mes}-${dia}`;
 }
 
-function obterHojeLocalIso() {
-  return obterDataLocalIso(new Date());
+function extrairHoraLocal(isoDateTime) {
+  if (!isoDateTime) return "--:--";
+  const d = new Date(isoDateTime);
+  if (Number.isNaN(d.getTime())) return "--:--";
+  const h = String(d.getHours()).padStart(2, "0");
+  const m = String(d.getMinutes()).padStart(2, "0");
+  return `${h}:${m}`;
 }
 
-function ehAgendamentoDeDataPassada(dataHora) {
-  const dataAg = obterDataLocalIso(dataHora);
-  if (!dataAg) return false;
-  return dataAg < obterHojeLocalIso();
+function horarioParaMinutos(horaStr = "") {
+  const [h, m] = String(horaStr).slice(0, 5).split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+  return h * 60 + m;
 }
 
-function ehAgendamentoFuturo(dataHora) {
-  const dataAg = obterDataLocalIso(dataHora);
-  if (!dataAg) return false;
-  return dataAg > obterHojeLocalIso();
+function construirGradeMes(ano, mesZeroBased) {
+  const primeiroDia = new Date(ano, mesZeroBased, 1);
+  const ultimoDia = new Date(ano, mesZeroBased + 1, 0);
+  const totalDias = ultimoDia.getDate();
+  const offsetInicio = (primeiroDia.getDay() + 6) % 7;
+  const celulas = [];
+
+  for (let i = 0; i < offsetInicio; i += 1) {
+    celulas.push(null);
+  }
+
+  for (let dia = 1; dia <= totalDias; dia += 1) {
+    const mStr = String(mesZeroBased + 1).padStart(2, "0");
+    const dStr = String(dia).padStart(2, "0");
+    const dataIso = `${ano}-${mStr}-${dStr}`;
+    celulas.push({
+      dia,
+      dataIso,
+      diaSemana: diaSemanaDeData(dataIso),
+    });
+  }
+
+  return celulas;
 }
 
-function minutosDoDiaLocal(dataHora) {
-  if (!dataHora) return 0;
-  const d = new Date(dataHora);
-  if (Number.isNaN(d.getTime())) return 0;
-  return d.getHours() * 60 + d.getMinutes();
+function classificarStatusConsulta(statusBruto) {
+  const st = String(statusBruto || "agendado").toLowerCase();
+  if (st === "concluido" || st === "concluída") {
+    return { label: "Realizada", key: "completed" };
+  }
+  if (st === "nao_compareceu") {
+    return { label: "Não compareceu", key: "noshow" };
+  }
+  if (st === "cancelado") {
+    return { label: "Cancelada", key: "cancelled" };
+  }
+  if (st === "remarcado") {
+    return { label: "Remarcada", key: "rescheduled" };
+  }
+  if (st === "em_andamento") {
+    return { label: "Em atendimento", key: "confirmed" };
+  }
+  if (st === "aguardando") {
+    return { label: "Em espera", key: "confirmed" };
+  }
+  return { label: "Programada", key: "confirmed" };
 }
-
-function getAppointmentStatus(status) {
-  const statuses = {
-    agendado: {
-      label: "Programado",
-      key: "confirmed",
-    },
-    cancelado: {
-      label: "Cancelado",
-      key: "cancelled",
-    },
-    nao_compareceu: {
-      label: "Não compareceu",
-      key: "noshow",
-    },
-    concluido: {
-      label: "Concluído",
-      key: "completed",
-    },
-    concluída: {
-      label: "Concluído",
-      key: "completed",
-    },
-    aguardando: {
-      label: "Em espera",
-      key: "waiting",
-    },
-    remarcado: { label: "Remarcada", key: "rescheduled" },
-  };
-
-  return (
-    statuses[String(status || "").toLowerCase()] || {
-      label: status || "Programado",
-      key: "confirmed",
-    }
-  );
-}
-
-const FILTROS_HISTORICO = [
-  { id: "Todos", label: "Todos" },
-  { id: "completed", label: "Concluídos" },
-  { id: "cancelled", label: "Cancelados" },
-  { id: "noshow", label: "Não compareceu" },
-  { id: "rescheduled", label: "Remarcadas" },
-];
-
-const FILTROS_FUTURO = [
-  { id: "Todos", label: "Todos" },
-  { id: "confirmed", label: "Programados" },
-  { id: "cancelled", label: "Cancelados" },
-];
 
 export default function HistoricoAgenda() {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const { showToast } = useToast();
 
-  const abaParam = searchParams.get("aba");
-  const [activeTab, setActiveTab] = useState(
-    abaParam === "futuro" ? "futuro" : "historico"
-  );
-
-  useEffect(() => {
-    if (abaParam === "futuro" || abaParam === "historico") {
-      setActiveTab(abaParam);
-    }
-  }, [abaParam]);
+  const hoje = useMemo(() => hojeIso(), []);
+  const [anoMes, setAnoMes] = useState(() => {
+    const d = new Date(`${hoje}T12:00:00`);
+    return { ano: d.getFullYear(), mes: d.getMonth() };
+  });
+  const [dataSelecionada, setDataSelecionada] = useState(hoje);
+  const [selecaoInicialAplicada, setSelecaoInicialAplicada] = useState(false);
 
   const [appointments, setAppointments] = useState([]);
   const [pacientesMap, setPacientesMap] = useState({});
-  const [profissionaisLista, setProfissionaisLista] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("Todos");
+  const [filtroStatus, setFiltroStatus] = useState("todos");
+  const [buscaPaciente, setBuscaPaciente] = useState("");
   const [busyActionId, setBusyActionId] = useState(null);
-  const [avisoExpirados, setAvisoExpirados] = useState("");
 
   const usuarioAtual = useMemo(() => {
     const token = obterToken();
     return token ? lerPayload(token) : null;
   }, []);
 
-  function trocarAba(novaAba) {
-    setActiveTab(novaAba);
-    setStatusFilter("Todos");
-    setDateFilter("");
-    setAvisoExpirados("");
-    setSearchParams({ aba: novaAba });
-  }
+  const carregarPacientesPorIds = useCallback(
+    async (ids, mapaExistente = {}) => {
+      const faltantes = [
+        ...new Set(
+          ids
+            .map((id) => String(id || "").trim())
+            .filter(
+              (id) => UUID_REGEX.test(id) && !mapaExistente[id.toLowerCase()]
+            )
+        ),
+      ];
+      if (faltantes.length === 0) return;
 
-  async function carregarCatalogos() {
-    const mapa = {};
-    try {
-      const respPac = await fetchComSessao(
-        `${API_URL}/api/v1/pacientes?limit=100`
+      const encontrados = await Promise.all(
+        faltantes.map(async (pid) => {
+          try {
+            const resp = await fetchComSessao(
+              `${API_URL}/api/v1/pacientes/${pid}`
+            );
+            if (!resp.ok) return null;
+            return await resp.json();
+          } catch {
+            return null;
+          }
+        })
       );
-      if (respPac.ok) {
+
+      const extras = {};
+      for (const pac of encontrados) {
+        if (pac) indexarPaciente(extras, pac);
+      }
+      if (Object.keys(extras).length > 0) {
+        setPacientesMap((prev) => ({ ...prev, ...extras }));
+      }
+    },
+    []
+  );
+
+  const carregarDados = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [respPac, respAg] = await Promise.all([
+        fetchComSessao(`${API_URL}/api/v1/pacientes?limit=100`).catch(
+          () => null
+        ),
+        fetchComSessao(`${API_URL}/agendamentos`),
+      ]);
+
+      const mapaInicial = {};
+      if (respPac && respPac.ok) {
         const dadosPac = await respPac.json();
-        const lista = Array.isArray(dadosPac)
+        const listaPac = Array.isArray(dadosPac)
           ? dadosPac
           : Array.isArray(dadosPac?.items)
             ? dadosPac.items
             : [];
-        for (const p of lista) {
-          indexarPaciente(mapa, p);
+        for (const p of listaPac) {
+          indexarPaciente(mapaInicial, p);
         }
-        setPacientesMap((prev) => ({ ...prev, ...mapa }));
-      }
-    } catch {
-      /* fallback */
-    }
-
-    try {
-      let usuariosProfAuth = [];
-      const ehAdmin =
-        String(usuarioAtual?.perfil || "").toUpperCase() === "ADMIN";
-      if (ehAdmin) {
-        try {
-          const respAuth = await fetchComSessao(
-            `${API_URL}/auth/usuarios?perfil=PROFISSIONAL`
-          );
-          if (respAuth.ok) {
-            const dadosAuth = await respAuth.json();
-            usuariosProfAuth = Array.isArray(dadosAuth)
-              ? dadosAuth
-              : Array.isArray(dadosAuth?.items)
-                ? dadosAuth.items
-                : [];
-          }
-        } catch {
-          /* ignora falha opcional no auth-service */
-        }
+        setPacientesMap((prev) => ({ ...prev, ...mapaInicial }));
       }
 
-      const dadosProf = await listarProfissionais({ ativo: true });
-      const listaProf = (Array.isArray(dadosProf) ? dadosProf : []).map(
-        (prof, idx) => ({
-          ...prof,
-          uuid: resolverUuidProfissional(prof, idx, usuarioAtual, usuariosProfAuth),
-        })
-      );
-      setProfissionaisLista(listaProf);
-    } catch {
-      /* fallback */
-    }
-
-    return mapa;
-  }
-
-  async function carregarPacientesPorIds(ids, mapaExistente = {}) {
-    const faltantes = [
-      ...new Set(
-        ids
-          .map((id) => String(id || "").trim())
-          .filter(
-            (id) => UUID_REGEX.test(id) && !mapaExistente[id.toLowerCase()]
-          )
-      ),
-    ];
-
-    if (faltantes.length === 0) return;
-
-    const encontrados = await Promise.all(
-      faltantes.map(async (pid) => {
-        try {
-          const resp = await fetchComSessao(
-            `${API_URL}/api/v1/pacientes/${pid}`
-          );
-          if (!resp.ok) return null;
-          return await resp.json();
-        } catch {
-          return null;
-        }
-      })
-    );
-
-    const extras = {};
-    for (const pac of encontrados) {
-      if (pac) indexarPaciente(extras, pac);
-    }
-    if (Object.keys(extras).length > 0) {
-      setPacientesMap((prev) => ({ ...prev, ...extras }));
-    }
-  }
-
-  async function loadAppointments() {
-    setLoading(true);
-    setError("");
-
-    try {
-      const response = await fetchComSessao(`${API_URL}/agendamentos`);
-      if (!response.ok) {
-        throw new Error("Não foi possível carregar os registros da agenda.");
+      if (!respAg.ok) {
+        throw new Error("Não foi possível carregar as consultas.");
       }
 
-      const data = await response.json();
-      if (!Array.isArray(data)) {
+      const dadosAg = await respAg.json();
+      if (!Array.isArray(dadosAg)) {
         throw new Error("Formato de resposta inválido.");
       }
 
-      const vencidosPendentes = data.filter(
-        (apt) =>
-          (apt.status === "agendado" || apt.status === "aguardando") &&
-          ehAgendamentoDeDataPassada(apt.data_hora)
-      );
+      const vencidosPendentes = dadosAg.filter((apt) => {
+        const dtIso = extrairDataLocalIso(apt.data_hora);
+        return (
+          dtIso &&
+          dtIso < hoje &&
+          (apt.status === "agendado" || apt.status === "aguardando")
+        );
+      });
 
-      let listaNormalizada = data;
+      let listaNormalizada = dadosAg;
       if (vencidosPendentes.length > 0) {
         await Promise.all(
           vencidosPendentes.map((apt) =>
@@ -353,714 +286,638 @@ export default function HistoricoAgenda() {
             }).catch(() => null)
           )
         );
-        listaNormalizada = data.map((apt) =>
-          (apt.status === "agendado" || apt.status === "aguardando") &&
-          ehAgendamentoDeDataPassada(apt.data_hora)
-            ? { ...apt, status: "cancelado", canceladoPorPrazo: true }
-            : apt
-        );
+        listaNormalizada = dadosAg.map((apt) => {
+          const dtIso = extrairDataLocalIso(apt.data_hora);
+          return dtIso &&
+            dtIso < hoje &&
+            (apt.status === "agendado" || apt.status === "aguardando")
+            ? { ...apt, status: "cancelado" }
+            : apt;
+        });
       }
 
       setAppointments(listaNormalizada);
-      return listaNormalizada;
+      await carregarPacientesPorIds(
+        listaNormalizada.map((a) => a.paciente_id),
+        mapaInicial
+      );
     } catch (err) {
-      setError(err.message || "Erro ao carregar histórico e agenda futura.");
-      return [];
+      setError(err.message || "Erro ao carregar consultas.");
     } finally {
       setLoading(false);
     }
-  }
+  }, [hoje, carregarPacientesPorIds]);
 
   useEffect(() => {
-    let ativo = true;
-    async function inicializar() {
-      const [mapaInicial, agendamentosCarregados] = await Promise.all([
-        carregarCatalogos(),
-        loadAppointments(),
-      ]);
-      if (!ativo || !Array.isArray(agendamentosCarregados)) return;
-      await carregarPacientesPorIds(
-        agendamentosCarregados.map((apt) => apt.paciente_id),
-        mapaInicial
-      );
-    }
-    inicializar();
-    return () => {
-      ativo = false;
-    };
-  }, []);
+    carregarDados();
+  }, [carregarDados]);
 
-  const profissionaisMap = useMemo(() => {
-    const mapa = {};
-    for (const prof of profissionaisLista) {
-      if (prof?.id) mapa[String(prof.id).toLowerCase()] = prof;
-      if (prof?.uuid) mapa[String(prof.uuid).toLowerCase()] = prof;
-    }
-    return mapa;
-  }, [profissionaisLista]);
-
-  const enrichedAppointments = useMemo(() => {
+  const consultasDoMedico = useMemo(() => {
     const subLogado =
       usuarioAtual?.perfil === "PROFISSIONAL" &&
       UUID_REGEX.test(String(usuarioAtual?.sub || "").trim())
         ? String(usuarioAtual.sub).trim().toLowerCase()
         : null;
 
-    const listaFiltrada = subLogado
+    const filtradasPorMedico = subLogado
       ? appointments.filter(
-          (apt) => String(apt?.profissional_id || "").trim().toLowerCase() === subLogado
+          (apt) =>
+            String(apt?.profissional_id || "").trim().toLowerCase() ===
+            subLogado
         )
       : appointments;
 
-    return listaFiltrada.map((apt) => {
-      const dataIso = obterDataLocalIso(apt.data_hora);
-      const dataPassada = ehAgendamentoDeDataPassada(apt.data_hora);
-      const dataFutura = ehAgendamentoFuturo(apt.data_hora);
-      const statusNormalizado =
-        dataPassada &&
-        (apt.status === "agendado" || apt.status === "aguardando")
-          ? "cancelado"
-          : apt.status;
-      const statusInfo = getAppointmentStatus(statusNormalizado);
-      const pac = pacientesMap[String(apt.paciente_id || "").toLowerCase()];
-      const prof =
-        profissionaisMap[String(apt.profissional_id || "").toLowerCase()];
-      const especialidadeProf =
-        prof?.especialidades?.[0]?.nome || "Atendimento Clínico";
-      const isTeleconsulta = apt.modalidade === "teleconsulta";
-      const nomePaciente = obterNomePaciente(pac);
+    const termo = buscaPaciente.trim().toLowerCase();
 
-      return {
-        ...apt,
-        dataIso,
-        status: statusNormalizado,
-        dataPassada,
-        dataFutura,
-        statusInfo,
-        isTeleconsulta,
-        pacienteInfo: {
-          nome: nomePaciente || "Paciente cadastrado",
-          iniciais: nomePaciente ? initialsFromName(nomePaciente) : "PC",
-          especialidade: especialidadeProf,
-          profissionalNome: prof?.nome || null,
-          modalidadeLabel: isTeleconsulta ? "Teleconsulta" : "Presencial",
-        },
-      };
-    });
-  }, [appointments, pacientesMap, profissionaisMap, usuarioAtual]);
+    return filtradasPorMedico
+      .map((apt) => {
+        const dataIso = extrairDataLocalIso(apt.data_hora);
+        const inicio = extrairHoraLocal(apt.data_hora);
+        const duracao = Number(apt.duracao_minutos) || 30;
+        const minFim = horarioParaMinutos(inicio) + duracao;
+        const fim = `${String(Math.floor(minFim / 60)).padStart(
+          2,
+          "0"
+        )}:${String(minFim % 60).padStart(2, "0")}`;
 
-  const pastAppointments = useMemo(
-    () => enrichedAppointments.filter((apt) => apt.dataPassada || apt.status === "remarcado"),
-    [enrichedAppointments]
-  );
+        const dataPassada = Boolean(dataIso && dataIso < hoje);
+        const statusEfetivo =
+          dataPassada &&
+          (apt.status === "agendado" || apt.status === "aguardando")
+            ? "cancelado"
+            : apt.status;
+        const statusInfo = classificarStatusConsulta(statusEfetivo);
 
-  const futureAppointments = useMemo(
-    () => enrichedAppointments.filter((apt) => apt.dataFutura && apt.status !== "remarcado"),
-    [enrichedAppointments]
-  );
+        const pac =
+          pacientesMap[String(apt.paciente_id || "").toLowerCase()] || null;
+        const pacienteNome = obterNomePaciente(pac) || "Paciente cadastrado";
 
-  const pastStats = useMemo(() => {
-    let completed = 0, cancelled = 0, noshow = 0, rescheduled = 0;
-    for (const apt of pastAppointments) {
-      if (apt.statusInfo.key === "completed") completed += 1;
-      else if (apt.statusInfo.key === "noshow") noshow += 1;
-      else if (apt.statusInfo.key === "rescheduled") rescheduled += 1;
-      else cancelled += 1;
-    }
-    return { total: pastAppointments.length, completed, cancelled, noshow, rescheduled };
-  }, [pastAppointments]);
-
-  const futureStats = useMemo(() => {
-    let confirmed = 0;
-    let cancelled = 0;
-    for (const apt of futureAppointments) {
-      if (
-        apt.statusInfo.key === "cancelled" ||
-        apt.statusInfo.key === "noshow"
-      ) {
-        cancelled += 1;
-      } else {
-        confirmed += 1;
-      }
-    }
-    return {
-      total: futureAppointments.length,
-      confirmed,
-      cancelled,
-    };
-  }, [futureAppointments]);
-
-  const activeList =
-    activeTab === "futuro" ? futureAppointments : pastAppointments;
-
-  const filteredList = useMemo(() => {
-    const search = query.trim().toLowerCase();
-
-    return activeList
-      .filter((apt) => {
-        const { statusInfo, pacienteInfo } = apt;
-
-        const matchesDate = !dateFilter || apt.dataIso === dateFilter;
-
-        const matchesStatus =
-          statusFilter === "Todos" ||
-          (statusFilter === "confirmed" &&
-            (statusInfo.key === "confirmed" || statusInfo.key === "waiting")) ||
-          statusInfo.key === statusFilter;
-
-        const matchesSearch =
-          !search ||
-          pacienteInfo.nome.toLowerCase().includes(search) ||
-          pacienteInfo.especialidade.toLowerCase().includes(search) ||
-          pacienteInfo.modalidadeLabel.toLowerCase().includes(search) ||
-          formatDateShort(apt.data_hora).includes(search);
-
-        return matchesDate && matchesStatus && matchesSearch;
-      })
-      .sort((a, b) => {
-        if (a.dataIso !== b.dataIso) {
-          // No futuro: data mais próxima primeiro; no histórico: data mais recente primeiro
-          return activeTab === "futuro"
-            ? a.dataIso.localeCompare(b.dataIso)
-            : b.dataIso.localeCompare(a.dataIso);
-        }
-        // Dentro da mesma data: do horário mais cedo para o mais tarde
-        return minutosDoDiaLocal(a.data_hora) - minutosDoDiaLocal(b.data_hora);
-      });
-  }, [activeList, query, dateFilter, statusFilter, activeTab]);
-
-  // Agrupamento por data para leitura clara do histórico e da agenda futura
-  const groupedByDate = useMemo(() => {
-    const groups = [];
-    const map = new Map();
-
-    for (const apt of filteredList) {
-      const key = apt.dataIso || "sem-data";
-      if (!map.has(key)) {
-        const group = {
-          dateIso: key,
-          dateShort: formatDateShort(apt.data_hora),
-          dateHeading: formatDateHeading(key),
-          items: [],
+        return {
+          ...apt,
+          dataIso,
+          inicio,
+          fim,
+          duracao,
+          dataPassada,
+          status: statusEfetivo,
+          statusLabel: statusInfo.label,
+          statusKey: statusInfo.key,
+          pacienteNome,
+          pacienteIniciais: iniciaisDeNome(pacienteNome),
+          modalidadeLabel:
+            apt.modalidade === "teleconsulta" ? "Teleconsulta" : "Presencial",
         };
-        map.set(key, group);
-        groups.push(group);
+      })
+      .filter((item) => {
+        if (!item.dataIso) return false;
+        if (filtroStatus !== "todos" && item.statusKey !== filtroStatus) {
+          return false;
+        }
+        if (
+          termo &&
+          !item.pacienteNome.toLowerCase().includes(termo) &&
+          !formatDataBR(item.dataIso).includes(termo)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => a.inicio.localeCompare(b.inicio));
+  }, [
+    appointments,
+    pacientesMap,
+    usuarioAtual,
+    hoje,
+    filtroStatus,
+    buscaPaciente,
+  ]);
+
+  // Se veio por atalho (?aba=historico ou ?aba=futuro) ou se hoje não tem consultas, posiciona na data mais relevante
+  useEffect(() => {
+    if (loading || selecaoInicialAplicada || consultasDoMedico.length === 0) {
+      return;
+    }
+    const abaParam = searchParams.get("aba");
+    const temHoje = consultasDoMedico.some((c) => c.dataIso === hoje);
+
+    let alvoIso = hoje;
+    if (abaParam === "futuro") {
+      const futuras = consultasDoMedico
+        .filter((c) => c.dataIso >= hoje)
+        .sort((a, b) => a.dataIso.localeCompare(b.dataIso));
+      if (futuras[0]) alvoIso = futuras[0].dataIso;
+    } else if (abaParam === "historico") {
+      const passadas = consultasDoMedico
+        .filter((c) => c.dataIso < hoje)
+        .sort((a, b) => b.dataIso.localeCompare(a.dataIso));
+      if (passadas[0]) alvoIso = passadas[0].dataIso;
+    } else if (!temHoje) {
+      const prefixoMesAtual = `${anoMes.ano}-${String(anoMes.mes + 1).padStart(
+        2,
+        "0"
+      )}`;
+      const noMesAtual = consultasDoMedico
+        .filter((c) => c.dataIso.startsWith(prefixoMesAtual))
+        .sort((a, b) => b.dataIso.localeCompare(a.dataIso));
+      if (noMesAtual[0]) {
+        alvoIso = noMesAtual[0].dataIso;
       }
-      map.get(key).items.push(apt);
     }
 
-    return groups;
-  }, [filteredList]);
+    const d = new Date(`${alvoIso}T12:00:00`);
+    if (!Number.isNaN(d.getTime())) {
+      setAnoMes({ ano: d.getFullYear(), mes: d.getMonth() });
+      setDataSelecionada(alvoIso);
+    }
+    setSelecaoInicialAplicada(true);
+  }, [
+    loading,
+    selecaoInicialAplicada,
+    consultasDoMedico,
+    searchParams,
+    hoje,
+    anoMes.ano,
+    anoMes.mes,
+  ]);
 
-  function handleTentativaRetomarPassado(appointment) {
-    const msg = `A consulta de ${appointment.pacienteInfo.nome} (${formatDateShort(
-      appointment.data_hora
-    )}) é de uma data passada, foi encerrada e não pode ser retomada.`;
-    setAvisoExpirados(msg);
+  const celulasMes = useMemo(
+    () => construirGradeMes(anoMes.ano, anoMes.mes),
+    [anoMes]
+  );
+
+  const itensPorDataIso = useMemo(() => {
+    const mapa = {};
+    for (const item of consultasDoMedico) {
+      if (!mapa[item.dataIso]) {
+        mapa[item.dataIso] = [];
+      }
+      mapa[item.dataIso].push(item);
+    }
+    return mapa;
+  }, [consultasDoMedico]);
+
+  const resumoMes = useMemo(() => {
+    const prefixo = `${anoMes.ano}-${String(anoMes.mes + 1).padStart(2, "0")}`;
+    let total = 0;
+    let realizadas = 0;
+    let canceladas = 0;
+    let faltas = 0;
+    let programadas = 0;
+
+    for (const item of consultasDoMedico) {
+      if (!item.dataIso.startsWith(prefixo)) continue;
+      total += 1;
+      if (item.statusKey === "completed") realizadas += 1;
+      else if (item.statusKey === "cancelled") canceladas += 1;
+      else if (item.statusKey === "noshow") faltas += 1;
+      else if (item.statusKey === "confirmed") programadas += 1;
+    }
+
+    return { total, realizadas, canceladas, faltas, programadas };
+  }, [consultasDoMedico, anoMes]);
+
+  const itensDoDiaSelecionado = useMemo(
+    () => itensPorDataIso[dataSelecionada] || [],
+    [itensPorDataIso, dataSelecionada]
+  );
+
+  const resumoDiaSelecionado = useMemo(() => {
+    let realizadas = 0;
+    let canceladas = 0;
+    let faltas = 0;
+    let programadas = 0;
+    let remarcadas = 0;
+
+    for (const item of itensDoDiaSelecionado) {
+      if (item.statusKey === "completed") realizadas += 1;
+      else if (item.statusKey === "cancelled") canceladas += 1;
+      else if (item.statusKey === "noshow") faltas += 1;
+      else if (item.statusKey === "rescheduled") remarcadas += 1;
+      else programadas += 1;
+    }
+    return { realizadas, canceladas, faltas, programadas, remarcadas };
+  }, [itensDoDiaSelecionado]);
+
+  const ehDataPassada = Boolean(dataSelecionada && dataSelecionada < hoje);
+  const ehHoje = dataSelecionada === hoje;
+
+  function mudarMes(delta) {
+    setAnoMes((atual) => {
+      const nova = new Date(atual.ano, atual.mes + delta, 1);
+      return { ano: nova.getFullYear(), mes: nova.getMonth() };
+    });
   }
 
-  async function handleCancelarFuturo(appointment) {
-    if (busyActionId === appointment.id) return;
-    setBusyActionId(appointment.id);
+  function irParaHoje() {
+    const d = new Date(`${hoje}T12:00:00`);
+    setAnoMes({ ano: d.getFullYear(), mes: d.getMonth() });
+    setDataSelecionada(hoje);
+  }
+
+  async function handleCancelarConsulta(item) {
+    if (busyActionId === item.id) return;
+    setBusyActionId(item.id);
     try {
-      const response = await fetchComSessao(
-        `${API_URL}/agendamentos/${appointment.id}/cancelar`,
+      const resp = await fetchComSessao(
+        `${API_URL}/agendamentos/${item.id}/cancelar`,
         { method: "PATCH" }
       );
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
         throw new Error(
-          errData.detail || "Não foi possível cancelar o agendamento futuro."
+          errData.detail || "Não foi possível cancelar a consulta."
         );
       }
-      const atualizado = await response.json();
+      const atualizado = await resp.json();
       setAppointments((curr) =>
-        curr.map((item) => (item.id === appointment.id ? atualizado : item))
+        curr.map((a) => (a.id === item.id ? atualizado : a))
       );
-      showToast("Agendamento futuro cancelado.");
+      showToast("Consulta cancelada.");
     } catch (err) {
-      showToast(err.message || "Erro ao cancelar agendamento.");
+      showToast(err.message || "Erro ao cancelar consulta.");
     } finally {
       setBusyActionId(null);
     }
   }
 
-  async function handleRetomarFuturo(appointment) {
-    if (busyActionId === appointment.id) return;
-    setBusyActionId(appointment.id);
+  async function handleRetomarConsulta(item) {
+    if (busyActionId === item.id || item.dataPassada) return;
+    setBusyActionId(item.id);
     try {
-      const response = await fetchComSessao(
-        `${API_URL}/agendamentos/${appointment.id}/reativar`,
+      const resp = await fetchComSessao(
+        `${API_URL}/agendamentos/${item.id}/reativar`,
         { method: "PATCH" }
       );
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
         throw new Error(
-          errData.detail || "Não foi possível retomar o agendamento futuro."
+          errData.detail || "Não foi possível retomar a consulta."
         );
       }
-      const atualizado = await response.json();
+      const atualizado = await resp.json();
       setAppointments((curr) =>
-        curr.map((item) => (item.id === appointment.id ? atualizado : item))
+        curr.map((a) => (a.id === item.id ? atualizado : a))
       );
-      showToast(
-        `Consulta futura de ${appointment.pacienteInfo.nome} retomada.`
-      );
+      showToast("Consulta retomada.");
     } catch (err) {
-      showToast(err.message || "Erro ao retomar agendamento.");
+      showToast(err.message || "Erro ao retomar consulta.");
     } finally {
       setBusyActionId(null);
     }
   }
-
-  async function handleExcluirFuturo(appointment) {
-    if (appointment.dataPassada) return;
-    const confirmou = window.confirm(
-      `Deseja realmente excluir o agendamento futuro de ${appointment.pacienteInfo.nome}?`
-    );
-    if (!confirmou) return;
-
-    setBusyActionId(appointment.id);
-    try {
-      const response = await fetchComSessao(
-        `${API_URL}/agendamentos/${appointment.id}`,
-        { method: "DELETE" }
-      );
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(
-          errData.detail || "Não foi possível excluir o agendamento."
-        );
-      }
-      setAppointments((curr) =>
-        curr.filter((item) => item.id !== appointment.id)
-      );
-      showToast("Agendamento futuro excluído.");
-    } catch (err) {
-      showToast(err.message || "Erro ao excluir agendamento.");
-    } finally {
-      setBusyActionId(null);
-    }
-  }
-
-  const filtrosAtuais =
-    activeTab === "futuro" ? FILTROS_FUTURO : FILTROS_HISTORICO;
 
   return (
-    <div className="page-stack">
-      <Card className="doctor-schedule-board">
-        <header className="doctor-schedule-board-header">
-          <div className="doctor-schedule-title-row">
-            <div>
+    <div className="page-stack doctor-calendar-page">
+      <section className="card doctor-calendar-card">
+        <header className="doctor-calendar-header">
+          <div className="doctor-calendar-title-row">
+            <div className="records-directory-title-group">
               <h2 className="card-title">Consultas</h2>
+              <span className="records-count-badge">
+                {resumoMes.total} no mês
+              </span>
             </div>
 
-            <div className="doctor-board-header-right">
-              <Btn
-                variant="secondary"
-                size="sm"
-                onClick={() => navigate("/agenda")}
-              >
-                ← Voltar para Agenda
-              </Btn>
-            </div>
+            <Btn
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate("/agenda")}
+            >
+              ← Voltar para Agenda
+            </Btn>
           </div>
 
-          {/* SELETOR PRINCIPAL: HISTÓRICO vs PRÓXIMOS AGENDAMENTOS */}
-          <div className="history-mode-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "historico"}
-              className={`history-mode-tab ${
-                activeTab === "historico" ? "history-mode-tab-active" : ""
-              }`}
-              onClick={() => trocarAba("historico")}
-            >
-              <div className="history-mode-tab-title">
-                <span>🕘 Histórico</span>
-                <span className="history-mode-tab-badge">
-                  {pastAppointments.length}
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "futuro"}
-              className={`history-mode-tab ${
-                activeTab === "futuro" ? "history-mode-tab-active" : ""
-              }`}
-              onClick={() => trocarAba("futuro")}
-            >
-              <div className="history-mode-tab-title">
-                <span>📅 Próximos agendamentos</span>
-                <span className="history-mode-tab-badge">
-                  {futureAppointments.length}
-                </span>
-              </div>
-            </button>
-          </div>
-
-          {/* RESUMO RÁPIDO DA ABA SELECIONADA */}
-          {activeTab === "historico" ? (
-            <div className="history-kpi-bar">
-              <span className="calendar-summary-chip calendar-summary-chip-confirmed">
-                Total: {pastStats.total}
-              </span>
-              <span className="calendar-summary-chip calendar-summary-chip-completed">
-                ✓ Realizadas: {pastStats.completed}
-              </span>
-              <span className="calendar-summary-chip calendar-summary-chip-cancelled">
-                ✕ Canceladas: {pastStats.cancelled}
-              </span>
-              <span className="calendar-summary-chip calendar-summary-chip-noshow">
-                ⊘ Não compareceu: {pastStats.noshow}
-              </span>
-              <span className="calendar-summary-chip" style={{ background: "#fef3c7", color: "#b45309" }}>
-                ↻ Remarcadas: {pastStats.rescheduled}
-              </span>
-            </div>
-          ) : (
-            <div className="history-kpi-bar">
-              <span className="calendar-summary-chip calendar-summary-chip-confirmed">
-                Total agendado: {futureStats.total}
-              </span>
-              <span className="calendar-summary-chip calendar-summary-chip-completed">
-                ◷ Programadas: {futureStats.confirmed}
-              </span>
-              {futureStats.cancelled > 0 && (
-                <span className="calendar-summary-chip calendar-summary-chip-cancelled">
-                  ✕ Canceladas: {futureStats.cancelled}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* CONTROLES DE FILTRO POR STATUS, DATA E BUSCA */}
-          <div className="doctor-schedule-controls">
+          <div className="doctor-calendar-filters-bar">
             <div
               className="records-specialty-pills"
               role="group"
-              aria-label="Filtrar por status"
+              aria-label="Filtrar consultas por status"
             >
-              {filtrosAtuais.map((item) => (
+              {FILTROS_STATUS.map((f) => (
                 <button
+                  key={f.id}
                   type="button"
-                  key={item.id}
                   className={`records-filter-pill ${
-                    statusFilter === item.id ? "records-filter-pill-active" : ""
+                    filtroStatus === f.id ? "records-filter-pill-active" : ""
                   }`}
-                  onClick={() => setStatusFilter(item.id)}
+                  onClick={() => setFiltroStatus(f.id)}
                 >
-                  {item.label}
+                  {f.label}
                 </button>
               ))}
             </div>
 
-            <div className="history-filters-right">
-              <div className="history-date-filter-wrap">
-                <input
-                  type="date"
-                  className="form-input history-date-input"
-                  aria-label="Filtrar por data específica"
-                  value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
-                />
-                {dateFilter && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-secondary"
-                    onClick={() => setDateFilter("")}
-                  >
-                    Limpar data
-                  </button>
-                )}
-              </div>
-
-              <label className="search-field doctor-schedule-search">
-                <span className="search-symbol" aria-hidden="true">
-                  ⌕
-                </span>
-                <input
-                  type="search"
-                  aria-label="Buscar paciente ou especialidade"
-                  placeholder="Buscar paciente, data ou especialidade..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-            </div>
+            <label className="search-field doctor-calendar-search">
+              <span className="search-symbol" aria-hidden="true">
+                ⌕
+              </span>
+              <input
+                type="search"
+                aria-label="Buscar paciente no calendário"
+                placeholder="Buscar paciente..."
+                value={buscaPaciente}
+                onChange={(e) => setBuscaPaciente(e.target.value)}
+              />
+            </label>
           </div>
         </header>
 
-        {avisoExpirados && (
-          <div className="doctor-expired-alert" role="alert">
-            <div className="doctor-expired-alert-content">
-              <span className="doctor-expired-alert-icon" aria-hidden="true">
-                ⚠
-              </span>
-              <div>
-                <strong>Consulta encerrada por prazo expirado</strong>
-                <p>{avisoExpirados}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="doctor-expired-alert-close"
-              aria-label="Fechar aviso"
-              onClick={() => setAvisoExpirados("")}
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
-        {loading ? (
+        {error ? (
           <div className="empty-state">
-            <strong>Carregando registros da agenda...</strong>
-          </div>
-        ) : error ? (
-          <div className="empty-state">
-            <strong>Não foi possível carregar os registros</strong>
+            <strong>Não foi possível carregar o calendário</strong>
             <p>{error}</p>
-            <Btn variant="secondary" onClick={loadAppointments}>
+            <Btn variant="secondary" onClick={carregarDados}>
               Tentar novamente
             </Btn>
           </div>
-        ) : groupedByDate.length === 0 ? (
-          <div className="empty-state">
-            <span className="empty-state-icon">
-              {activeTab === "futuro" ? "📅" : "🕘"}
-            </span>
-            <strong>
-              {activeTab === "futuro"
-                ? "Nenhuma consulta futura encontrada"
-                : "Nenhum registro no histórico para este filtro"}
-            </strong>
-            <p>
-              {activeTab === "futuro"
-                ? "Não há pacientes agendados para datas futuras com os filtros atuais."
-                : "Não foram encontradas consultas de datas passadas para os filtros selecionados."}
-            </p>
-            {(query || dateFilter || statusFilter !== "Todos") && (
-              <Btn
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setQuery("");
-                  setDateFilter("");
-                  setStatusFilter("Todos");
-                }}
-              >
-                Limpar filtros
-              </Btn>
-            )}
-          </div>
         ) : (
-          <div className="history-date-groups-stack">
-            {groupedByDate.map((group) => (
-              <section key={group.dateIso} className="history-date-group">
-                <header className="history-date-group-header">
-                  <div className="history-date-group-title">
-                    <span className="history-date-pill">{group.dateShort}</span>
-                    <strong>{group.dateHeading}</strong>
+          <div className="calendar-full-workspace doctor-calendar-workspace">
+            {/* COLUNA ESQUERDA: CALENDÁRIO MENSAL */}
+            <div className="calendar-month-card">
+              <div className="calendar-month-topbar">
+                <div className="calendar-month-title">
+                  <strong>
+                    {NOMES_MESES[anoMes.mes]} de {anoMes.ano}
+                  </strong>
+                  <div className="doctor-calendar-month-kpis">
+                    {resumoMes.realizadas > 0 && (
+                      <span className="calendar-summary-chip calendar-summary-chip-completed">
+                        ✓ {resumoMes.realizadas} realizada(s)
+                      </span>
+                    )}
+                    {resumoMes.canceladas > 0 && (
+                      <span className="calendar-summary-chip calendar-summary-chip-cancelled">
+                        ✕ {resumoMes.canceladas} cancelada(s)
+                      </span>
+                    )}
+                    {resumoMes.faltas > 0 && (
+                      <span className="calendar-summary-chip calendar-summary-chip-noshow">
+                        ⊘ {resumoMes.faltas} não compareceu
+                      </span>
+                    )}
+                    {resumoMes.programadas > 0 && (
+                      <span className="calendar-summary-chip calendar-summary-chip-confirmed">
+                        ◷ {resumoMes.programadas} programada(s)
+                      </span>
+                    )}
+                    {resumoMes.total === 0 && !loading && (
+                      <small>Nenhuma consulta neste mês</small>
+                    )}
                   </div>
-                  <span className="records-count-badge">
-                    {group.items.length} consulta(s)
-                  </span>
-                </header>
-
-                <div className="doctor-patient-stack">
-                  {group.items.map((appointment) => {
-                    const { statusInfo, pacienteInfo, isTeleconsulta } =
-                      appointment;
-                    const isPending =
-                      statusInfo.key === "confirmed" ||
-                      statusInfo.key === "waiting";
-                    const isCompleted = statusInfo.key === "completed";
-                    const isCancelled =
-                      statusInfo.key === "cancelled" ||
-                      statusInfo.key === "noshow";
-
-                    return (
-                      <article
-                        key={appointment.id}
-                        className={`doctor-patient-card doctor-patient-card-${statusInfo.key}`}
-                      >
-                        <div className="doctor-patient-time-box">
-                          <strong className="doctor-patient-hour">
-                            {formatTime(appointment.data_hora)}
-                          </strong>
-                          <span className="doctor-patient-duration">
-                            {appointment.duracao_minutos} min
-                          </span>
-                          <small className="doctor-patient-date">
-                            {formatDateShort(appointment.data_hora)}
-                          </small>
-                        </div>
-
-                        <div className="doctor-patient-main">
-                          <div
-                            className="patient-avatar doctor-uniform-avatar"
-                            aria-hidden="true"
-                          >
-                            {pacienteInfo.iniciais}
-                          </div>
-
-                          <div className="doctor-patient-details">
-                            <div className="doctor-patient-top-row">
-                              <h3 className="doctor-patient-name">
-                                {pacienteInfo.nome}
-                              </h3>
-                              <span
-                                className={`status-pill status-${statusInfo.key}`}
-                              >
-                                {statusInfo.label}
-                              </span>
-                            </div>
-
-                            <div className="doctor-patient-badges">
-                              <span className="patient-record-badge">
-                                {pacienteInfo.especialidade}
-                              </span>
-                              <span className="patient-record-badge">
-                                {pacienteInfo.modalidadeLabel}
-                              </span>
-                              {pacienteInfo.profissionalNome && (
-                                <span className="patient-record-badge">
-                                  Dr(a). {pacienteInfo.profissionalNome}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="doctor-patient-actions">
-                          {/* AÇÕES PARA DATAS PASSADAS (HISTÓRICO) */}
-                          {appointment.dataPassada && (
-                            <>
-                              {isCancelled && (
-                                <button
-                                  type="button"
-                                  className="doctor-action-btn doctor-action-expired-lock"
-                                  onClick={() =>
-                                    handleTentativaRetomarPassado(appointment)
-                                  }
-                                  title="Consultas de datas passadas não podem ser retomadas"
-                                >
-                                  ⊘ Prazo encerrado
-                                </button>
-                              )}
-
-                              <Btn
-                                variant={isCompleted ? "outline" : "secondary"}
-                                size="sm"
-                                onClick={() =>
-                                  navigate(
-                                    `/prontuario/${appointment.paciente_id}`
-                                  )
-                                }
-                              >
-                                {isCompleted
-                                  ? "Abrir prontuário →"
-                                  : "Ver prontuário"}
-                              </Btn>
-                            </>
-                          )}
-
-                          {/* AÇÕES PARA DATAS FUTURAS */}
-                          {appointment.dataFutura && (
-                            <>
-                              {isPending && (
-                                <>
-                                  {isTeleconsulta &&
-                                    appointment.link_teleconsulta && (
-                                      <a
-                                        href={appointment.link_teleconsulta}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="doctor-action-btn"
-                                      >
-                                        📹 Sala virtual
-                                      </a>
-                                    )}
-
-                                  <Btn
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() =>
-                                      navigate(
-                                        `/prontuario/${appointment.paciente_id}`
-                                      )
-                                    }
-                                  >
-                                    Ver prontuário
-                                  </Btn>
-
-                                  <button
-                                    type="button"
-                                    className="doctor-action-btn doctor-action-cancel"
-                                    disabled={busyActionId === appointment.id}
-                                    onClick={() =>
-                                      handleCancelarFuturo(appointment)
-                                    }
-                                  >
-                                    ✕ Cancelar
-                                  </button>
-                                </>
-                              )}
-
-                              {isCancelled && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="doctor-action-btn doctor-action-resume"
-                                    disabled={busyActionId === appointment.id}
-                                    onClick={() =>
-                                      handleRetomarFuturo(appointment)
-                                    }
-                                  >
-                                    ↺ Retomar consulta
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    className="doctor-action-btn doctor-action-delete"
-                                    disabled={busyActionId === appointment.id}
-                                    onClick={() =>
-                                      handleExcluirFuturo(appointment)
-                                    }
-                                  >
-                                    ✕ Excluir
-                                  </button>
-
-                                  <Btn
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={() =>
-                                      navigate(
-                                        `/prontuario/${appointment.paciente_id}`
-                                      )
-                                    }
-                                  >
-                                    Ver prontuário
-                                  </Btn>
-                                </>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  })}
                 </div>
-              </section>
-            ))}
+
+                <div className="schedule-week-Step-controls">
+                  <button
+                    type="button"
+                    className="schedule-week-nav-btn"
+                    onClick={() => mudarMes(-1)}
+                  >
+                    ◀ Mês anterior
+                  </button>
+                  <button
+                    type="button"
+                    className="schedule-week-nav-btn"
+                    onClick={irParaHoje}
+                  >
+                    Hoje
+                  </button>
+                  <button
+                    type="button"
+                    className="schedule-week-nav-btn"
+                    onClick={() => mudarMes(1)}
+                  >
+                    Próximo mês ▶
+                  </button>
+                </div>
+              </div>
+
+              <div className="calendar-month-weekdays">
+                {CABECALHO_SEMANA.map((d) => (
+                  <span key={d}>{d}</span>
+                ))}
+              </div>
+
+              <div className="calendar-month-grid">
+                {celulasMes.map((celula, idx) => {
+                  if (!celula) {
+                    return (
+                      <div
+                        key={`vazio-${idx}`}
+                        className="calendar-day-cell calendar-day-cell-empty"
+                      />
+                    );
+                  }
+
+                  const itensDia = itensPorDataIso[celula.dataIso] || [];
+                  const selecionado = celula.dataIso === dataSelecionada;
+                  const celulaHoje = celula.dataIso === hoje;
+
+                  return (
+                    <button
+                      type="button"
+                      key={celula.dataIso}
+                      onClick={() => setDataSelecionada(celula.dataIso)}
+                      className={`calendar-day-cell ${
+                        selecionado ? "calendar-day-cell-selected" : ""
+                      } ${celulaHoje ? "calendar-day-cell-today" : ""} ${
+                        itensDia.length > 0 ? "calendar-day-cell-has-slots" : ""
+                      }`}
+                    >
+                      <div className="calendar-day-cell-top">
+                        <span className="calendar-day-number">
+                          {celula.dia}
+                        </span>
+                        {itensDia.length > 0 && (
+                          <span className="calendar-day-count-badge">
+                            {itensDia.length} ag.
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="calendar-day-previews">
+                        {itensDia.slice(0, 3).map((s) => (
+                          <span
+                            key={s.id}
+                            className={`calendar-day-mini-pill calendar-day-mini-pill-${s.statusKey}`}
+                          >
+                            {s.inicio} · {s.pacienteNome.split(" ")[0]}
+                          </span>
+                        ))}
+                        {itensDia.length > 3 && (
+                          <span className="calendar-day-more-pill">
+                            +{itensDia.length - 3}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* COLUNA DIREITA: LISTA DE CONSULTAS DO DIA SELECIONADO */}
+            <aside className="calendar-day-detail-card">
+              <div className="calendar-day-detail-header">
+                <span className="eyebrow">
+                  {ehHoje
+                    ? "CONSULTAS DE HOJE"
+                    : ehDataPassada
+                      ? "HISTÓRICO DA DATA"
+                      : "AGENDA FUTURA"}
+                </span>
+                <h3>{formatDataExtenso(dataSelecionada)}</h3>
+                <p>
+                  {loading
+                    ? "Carregando consultas..."
+                    : itensDoDiaSelecionado.length === 0
+                      ? `Nenhuma consulta em ${formatDataBR(dataSelecionada)}.`
+                      : `${itensDoDiaSelecionado.length} consulta(s) em ${formatDataBR(
+                          dataSelecionada
+                        )}.`}
+                </p>
+
+                {itensDoDiaSelecionado.length > 0 && (
+                  <div className="calendar-history-summary-pills">
+                    {resumoDiaSelecionado.realizadas > 0 && (
+                      <span className="calendar-summary-chip calendar-summary-chip-completed">
+                        ✓ {resumoDiaSelecionado.realizadas} realizada(s)
+                      </span>
+                    )}
+                    {resumoDiaSelecionado.canceladas > 0 && (
+                      <span className="calendar-summary-chip calendar-summary-chip-cancelled">
+                        ✕ {resumoDiaSelecionado.canceladas} cancelada(s)
+                      </span>
+                    )}
+                    {resumoDiaSelecionado.faltas > 0 && (
+                      <span className="calendar-summary-chip calendar-summary-chip-noshow">
+                        ⊘ {resumoDiaSelecionado.faltas} não compareceu
+                      </span>
+                    )}
+                    {resumoDiaSelecionado.programadas > 0 && (
+                      <span className="calendar-summary-chip calendar-summary-chip-confirmed">
+                        ◷ {resumoDiaSelecionado.programadas} programada(s)
+                      </span>
+                    )}
+                    {resumoDiaSelecionado.remarcadas > 0 && (
+                      <span className="calendar-summary-chip calendar-summary-chip-rescheduled">
+                        ↻ {resumoDiaSelecionado.remarcadas} remarcada(s)
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="calendar-day-detail-section">
+                <strong className="calendar-day-section-title">
+                  Consultas em {formatDataBR(dataSelecionada)}
+                </strong>
+
+                {loading ? (
+                  <div className="calendar-day-empty-notice">
+                    Carregando registros...
+                  </div>
+                ) : itensDoDiaSelecionado.length === 0 ? (
+                  <div className="calendar-day-empty-notice">
+                    Nenhuma consulta registrada para este dia.
+                  </div>
+                ) : (
+                  <div className="calendar-history-list">
+                    {itensDoDiaSelecionado.map((item) => {
+                      const podeCancelar =
+                        !item.dataPassada && item.statusKey === "confirmed";
+                      const podeRetomar =
+                        !item.dataPassada && item.statusKey === "cancelled";
+
+                      return (
+                        <article
+                          key={item.id}
+                          className={`calendar-history-item calendar-history-item-${item.statusKey} doctor-cal-appt-item`}
+                        >
+                          <div className="calendar-history-item-main">
+                            <div className="calendar-history-time-row">
+                              <strong>
+                                {item.inicio} – {item.fim}
+                              </strong>
+                              <span
+                                className={`status-pill status-${item.statusKey}`}
+                              >
+                                {item.statusLabel}
+                              </span>
+                            </div>
+
+                            <div className="doctor-cal-patient-line">
+                              <span
+                                className="doctor-cal-mini-avatar"
+                                aria-hidden="true"
+                              >
+                                {item.pacienteIniciais}
+                              </span>
+                              <span className="calendar-history-patient-name">
+                                {item.pacienteNome}
+                              </span>
+                              <small className="calendar-history-modality">
+                                · {item.modalidadeLabel} ({item.duracao} min)
+                              </small>
+                            </div>
+                          </div>
+
+                          <div className="doctor-cal-item-actions">
+                            {!item.dataPassada &&
+                              item.modalidade === "teleconsulta" &&
+                              item.link_teleconsulta &&
+                              item.statusKey === "confirmed" && (
+                                <a
+                                  href={item.link_teleconsulta}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="doctor-cal-mini-btn doctor-cal-mini-btn-primary"
+                                >
+                                  📹 Sala
+                                </a>
+                              )}
+
+                            <button
+                              type="button"
+                              className="doctor-cal-mini-btn"
+                              onClick={() =>
+                                navigate(`/prontuario/${item.paciente_id}`)
+                              }
+                            >
+                              Prontuário
+                            </button>
+
+                            {podeCancelar && (
+                              <button
+                                type="button"
+                                className="doctor-cal-mini-btn doctor-cal-mini-btn-danger"
+                                disabled={busyActionId === item.id}
+                                onClick={() => handleCancelarConsulta(item)}
+                              >
+                                Cancelar
+                              </button>
+                            )}
+
+                            {podeRetomar && (
+                              <button
+                                type="button"
+                                className="doctor-cal-mini-btn"
+                                disabled={busyActionId === item.id}
+                                onClick={() => handleRetomarConsulta(item)}
+                              >
+                                Retomar
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </aside>
           </div>
         )}
-      </Card>
+      </section>
     </div>
   );
 }
