@@ -13003,3 +13003,34 @@ p {
   color: #ffffff;
   box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
 }
+
+/* Grade proporcional de endereço no perfil do paciente (sem campo UF órfão) */
+.profile-address-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.profile-address-street {
+  grid-column: span 2;
+}
+
+@media (max-width: 820px) {
+  .profile-address-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-address-street {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 540px) {
+  .profile-address-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-address-street {
+    grid-column: span 1;
+  }
+}

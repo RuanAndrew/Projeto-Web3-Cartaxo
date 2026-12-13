@@ -1068,76 +1068,59 @@ export function PatientProfile() {
 
       {profile && (
         <form className="page-stack" onSubmit={save}>
-          {/* BLOCO 1: DADOS PESSOAIS (SOMENTE LEITURA) */}
-          <section className="card">
-            <div className="patient-profile-head">
-              <span className="patient-mini-avatar" aria-hidden="true">
+          {/* BLOCO 1: CABEÇALHO LIMPO COM DADOS PESSOAIS */}
+          <section className="card profile-hero-card">
+            <div className="profile-hero-main">
+              <span className="profile-hero-avatar" aria-hidden="true">
                 {obterIniciais(profile.nome_completo)}
               </span>
-              <div>
-                <h2 className="card-title">Dados pessoais</h2>
-                <p className="card-description">
-                  Informações registradas pela recepção da clínica. Para corrigir
-                  nome ou documento, procure o atendimento.
-                </p>
-              </div>
-            </div>
-
-            <div className="patient-structured-form">
-              <div className="patient-grid patient-grid-contact">
-                <label className="patient-field">
-                  <span>Nome completo</span>
-                  <input disabled value={profile.nome_completo || ""} />
-                </label>
-
-                <label className="patient-field">
-                  <span>CPF</span>
-                  <input disabled value={cpfMask(profile.cpf || "")} />
-                </label>
-
-                <label className="patient-field">
-                  <span>Data de nascimento</span>
-                  <input
-                    disabled
-                    value={formatarDataBr(profile.data_nascimento)}
-                  />
-                </label>
-
-                <label className="patient-field">
-                  <span>Sexo</span>
-                  <input
-                    disabled
-                    value={SEXO_LABELS[profile.sexo] || profile.sexo || "Não informado"}
-                  />
-                </label>
-              </div>
-
-              {profile.observacoes_gerais && (
-                <div className="patient-grid" style={{ marginTop: "0.75rem" }}>
-                  <label className="patient-field">
-                    <span>Observações gerais do cadastro</span>
-                    <textarea
-                      disabled
-                      rows={2}
-                      value={profile.observacoes_gerais}
-                    />
-                  </label>
+              <div className="profile-hero-copy">
+                <h2 className="profile-hero-name">
+                  {profile.nome_completo || "Paciente"}
+                </h2>
+                <div className="profile-hero-pills">
+                  <span className="profile-meta-pill profile-meta-pill-role">
+                    Paciente
+                  </span>
+                  {profile.cpf && (
+                    <span className="profile-meta-pill">
+                      CPF {cpfMask(profile.cpf)}
+                    </span>
+                  )}
+                  {profile.data_nascimento && (
+                    <span className="profile-meta-pill">
+                      Nasc.: {formatarDataBr(profile.data_nascimento)}
+                    </span>
+                  )}
+                  {profile.sexo && profile.sexo !== "NAO_INFORMAR" && (
+                    <span className="profile-meta-pill">
+                      {SEXO_LABELS[profile.sexo] || profile.sexo}
+                    </span>
+                  )}
+                  {profile.email && (
+                    <span className="profile-meta-pill">{profile.email}</span>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
+
+            {profile.observacoes_gerais && (
+              <div style={{ marginTop: "14px" }}>
+                <label className="patient-field">
+                  <span>Observações gerais</span>
+                  <textarea
+                    disabled
+                    rows={2}
+                    value={profile.observacoes_gerais}
+                  />
+                </label>
+              </div>
+            )}
           </section>
 
           {/* BLOCO 2: CONTATOS, ENDEREÇO E CONTATO DE EMERGÊNCIA (EDITÁVEIS) */}
-          <section className="card">
-            <div className="patient-profile-head">
-              <div>
-                <h2 className="card-title">Contatos e endereço</h2>
-                <p className="card-description">
-                  Mantenha seus telefones, endereço residencial e contato de
-                  emergência sempre atualizados.
-                </p>
-              </div>
-            </div>
+          <section className="card profile-section-card">
+            <h2 className="card-title">Contatos e endereço</h2>
 
             <div className="patient-structured-form">
               <div className="patient-grid patient-grid-contact">
@@ -1182,7 +1165,7 @@ export function PatientProfile() {
 
               <hr style={{ margin: "1.25rem 0", borderColor: "var(--border-subtle, #e2e8f0)" }} />
 
-              <div className="patient-grid patient-grid-contact">
+              <div className="profile-address-grid">
                 <label className="patient-field">
                   <span>CEP</span>
                   <input
@@ -1192,7 +1175,7 @@ export function PatientProfile() {
                   />
                 </label>
 
-                <label className="patient-field">
+                <label className="patient-field profile-address-street">
                   <span>Logradouro</span>
                   <input
                     placeholder="Rua, Avenida..."
