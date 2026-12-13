@@ -11,6 +11,7 @@ class Settings(BaseSettings):
 
     # O servico nao guarda dados do paciente: consulta o pacientes-service.
     pacientes_service_url: str = "http://pacientes-service:8000"
+    profissionais_service_url: str = "http://ms-profissionais:8000"
     pacientes_timeout_segundos: float = 5.0
 
 

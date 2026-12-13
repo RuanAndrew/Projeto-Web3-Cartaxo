@@ -11,6 +11,7 @@ class ExercicioCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     nome: str = Field(min_length=1, max_length=100)
+    especialidade: str | None = Field(default=None, max_length=100)
     descricao: str = Field(default="", max_length=5000)
     link_video: str | None = Field(default=None, max_length=255)
 
@@ -27,6 +28,7 @@ class ExercicioOut(BaseModel):
 
     id: UUID
     nome: str
+    especialidade: str | None = None
     descricao: str
     link_video: str | None
     criado_em: datetime

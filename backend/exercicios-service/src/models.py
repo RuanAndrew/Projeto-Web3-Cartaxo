@@ -28,6 +28,7 @@ class Exercicio(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(), primary_key=True, default=uuid.uuid4)
     nome: Mapped[str] = mapped_column(String(100))
+    especialidade: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     descricao: Mapped[str] = mapped_column(Text)
     link_video: Mapped[str | None] = mapped_column(String(255), nullable=True)
     criado_por: Mapped[uuid.UUID] = mapped_column(Uuid())

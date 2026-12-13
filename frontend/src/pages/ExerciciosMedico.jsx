@@ -42,6 +42,14 @@ function formatarCpf(cpf = "") {
   return digitos.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
 }
 
+function normalizarEspecialidade(valor = "") {
+  return String(valor || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
 function obterNomePaciente(pac) {
   return String(pac?.nome_completo || pac?.nome || "").trim();
 }
@@ -139,6 +147,45 @@ export default function ExerciciosMedico() {
     const sub = token ? lerPayload(token)?.sub : null;
     return sub ? String(sub).toLowerCase() : null;
   }, []);
+
+  const [especialidadesProfissional, setEspecialidadesProfissional] = useState([]);
+
+  useEffect(() => {
+    if (!medicoAtualId) return;
+    let ativo = true;
+
+    async function carregarEspecialidades() {
+      try {
+        const resp = await fetchPacientesComSessao(`${API_URL}/profissionais`);
+        if (!resp.ok || !ativo) return;
+        const lista = await resp.json();
+        if (!Array.isArray(lista) || !ativo) return;
+
+        const prof = lista.find(
+          (item) => String(item?.usuario_id || "").toLowerCase() === medicoAtualId
+        );
+        const nomes = (prof?.especialidades || [])
+          .map((esp) => (typeof esp === "string" ? esp : esp?.nome))
+          .filter(Boolean)
+          .map((n) => String(n).trim());
+
+        setEspecialidadesProfissional(nomes);
+      } catch {
+        // Mantém fallback sem bloquear a tela
+      }
+    }
+
+    carregarEspecialidades();
+    return () => {
+      ativo = false;
+    };
+  }, [medicoAtualId]);
+
+  const especialidadesPermitidasSet = useMemo(() => {
+    return new Set(
+      especialidadesProfissional.map(normalizarEspecialidade).filter(Boolean)
+    );
+  }, [especialidadesProfissional]);
 
   // Seleção de paciente (ponto de partida da tela)
   const [pacientes, setPacientes] = useState([]);
@@ -339,18 +386,22 @@ export default function ExerciciosMedico() {
     return setIds;
   }, [prescricoesPaciente]);
 
-  // Busca rápida no catálogo dentro do modal/painel de adicionar (sem categorias artificiais)
+  // Busca rápida no catálogo dentro do modal/painel de adicionar (filtrada por especialidade)
   const resultadosBuscaCatalogo = useMemo(() => {
     const termo = normalizarTextoBusca(buscaCatalogo);
     return catalogo
       .filter((item) => {
+        const espItem = normalizarEspecialidade(item?.especialidade);
+        if (especialidadesPermitidasSet.size > 0) {
+          if (!espItem || !especialidadesPermitidasSet.has(espItem)) return false;
+        }
         if (!termo) return true;
         return normalizarTextoBusca(
-          `${item.nome} ${item.descricao}`
+          `${item.nome} ${item.descricao} ${item.especialidade || ""}`
         ).includes(termo);
       })
       .slice(0, 30);
-  }, [catalogo, buscaCatalogo]);
+  }, [catalogo, buscaCatalogo, especialidadesPermitidasSet]);
 
   const itensSelecionados = useMemo(
     () => Object.values(selecionadosMap),
@@ -435,6 +486,7 @@ export default function ExerciciosMedico() {
     try {
       const criado = await criarExercicio({
         nome: formNovo.nome.trim(),
+        especialidade: especialidadesProfissional[0] || undefined,
         descricao: formNovo.descricao.trim(),
         link_video: formNovo.link_video.trim() || null,
       });
@@ -860,10 +912,17 @@ export default function ExerciciosMedico() {
               {prescricoesFiltradas.map((prescricao) => {
                 const regs = realizacoesPorPrescricao[prescricao.id] || [];
                 const feitoHoje = realizadoHoje(regs);
-                const ehResponsavel =
+                const espExercicio = normalizarEspecialidade(
+                  prescricao.exercicio?.especialidade
+                );
+                const mesmaEspecialidade =
+                  especialidadesPermitidasSet.size > 0 &&
+                  (!espExercicio || especialidadesPermitidasSet.has(espExercicio));
+                const podeGerenciar =
                   !medicoAtualId ||
                   String(prescricao.profissional_id || "").toLowerCase() ===
-                    medicoAtualId;
+                    medicoAtualId ||
+                  mesmaEspecialidade;
                 const processando = processandoPrescId === prescricao.id;
                 const confirmandoExclusao =
                   confirmandoExclusaoId === prescricao.id;
@@ -900,7 +959,7 @@ export default function ExerciciosMedico() {
                         </div>
                       </div>
 
-                      {ehResponsavel ? (
+                      {podeGerenciar ? (
                         confirmandoExclusao ? (
                           <div className="ex-delete-confirm-inline">
                             <Btn
