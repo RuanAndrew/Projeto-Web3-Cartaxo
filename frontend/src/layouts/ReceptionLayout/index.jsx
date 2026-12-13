@@ -185,17 +185,10 @@ export default function ReceptionLayout() {
               ☰
             </button>
 
-            <div>
-              <p className="topbar-context">Central de Recepção</p>
-              <h1 className="topbar-title">{pageTitle}</h1>
-            </div>
+            <h1 className="topbar-title">{pageTitle}</h1>
           </div>
 
           <div className="topbar-right">
-            <span className="topbar-workspace-pill topbar-workspace-pill-admin">
-              <span className="topbar-workspace-dot" aria-hidden="true" />
-              Modo Recepção
-            </span>
             <span className="topbar-date">{formattedDate}</span>
             <div className="topbar-avatar">{iniciais}</div>
           </div>

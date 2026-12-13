@@ -214,17 +214,10 @@ export default function AdminLayout() {
               ☰
             </button>
 
-            <div>
-              <p className="topbar-context">Painel do Administrador</p>
-              <h1 className="topbar-title">{pageTitle}</h1>
-            </div>
+            <h1 className="topbar-title">{pageTitle}</h1>
           </div>
 
           <div className="topbar-right">
-            <span className="topbar-workspace-pill topbar-workspace-pill-superadmin">
-              <span className="topbar-workspace-dot" aria-hidden="true" />
-              Modo Admin
-            </span>
             <span className="topbar-date">{formattedDate}</span>
             <div className="topbar-avatar">{iniciais}</div>
           </div>

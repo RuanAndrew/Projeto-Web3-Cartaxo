@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { sair } from "../../services/autenticacao.js";
 import { obterUsuario } from "../../utils/auth.js";
-import { useToast } from "../../components/ToastProvider.jsx";
 
 const clinicalNavigation = [
   {
@@ -97,7 +96,6 @@ function obterIniciais(nome = "") {
 
 export default function DoctorLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
   const usuario = obterUsuario();
@@ -264,30 +262,11 @@ export default function DoctorLayout() {
               ☰
             </button>
 
-            <div>
-              <p className="topbar-context">Espaço de trabalho</p>
-              <h1 className="topbar-title">{pageTitle}</h1>
-            </div>
+            <h1 className="topbar-title">{pageTitle}</h1>
           </div>
 
           <div className="topbar-right">
-            <span className="topbar-workspace-pill topbar-workspace-pill-doctor">
-              <span className="topbar-workspace-dot" aria-hidden="true" />
-              Profissional de Saúde
-            </span>
             <span className="topbar-date">{formattedDate}</span>
-
-            <button
-              type="button"
-              className="notification-button"
-              aria-label="Notificações demonstrativas"
-              onClick={() =>
-                showToast("As notificações serão integradas posteriormente.")
-              }
-            >
-              ♧
-            </button>
-
             <div className="topbar-avatar">{iniciais}</div>
           </div>
         </header>
