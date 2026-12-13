@@ -12,6 +12,7 @@ import {
   listarEspecialidades,
   listarProfissionais,
 } from "../services/profissionaisApi.js";
+import { listarReceitas } from "../services/documentos.js";
 import { resolverUuidProfissional } from "../utils/profissionalUuid.js";
 import {
   garantirSessaoValida,
@@ -159,7 +160,7 @@ function calcularJanelasDeDisponibilidade(disponibilidades, dataIso) {
       inicioMin: horaParaMinutos(f.horario_inicio || f.hora_inicio),
       fimMin: horaParaMinutos(f.horario_fim || f.hora_fim),
     }))
-    .filter((f) => f.fimMin - f.inicioMin >= 30);
+    .filter((f) => f.fimMin - f.inicioMin >= 20);
 
   const faixasDoDia = validas.filter((d) =>
     d.data_atendimento ? d.data_atendimento === dataIso : d.dia_semana === diaSem
@@ -171,7 +172,10 @@ function calcularJanelasDeDisponibilidade(disponibilidades, dataIso) {
 
   const temGradeSemanal = validas.some((d) => !d.data_atendimento);
   if (!temGradeSemanal) {
-    return [{ inicio: 8 * 60, fim: 17 * 60 }];
+    return [
+      { inicio: 8 * 60, fim: 12 * 60 },
+      { inicio: 13 * 60, fim: 17 * 60 },
+    ];
   }
 
   return [];
@@ -255,7 +259,7 @@ function SeletorAgendaProfissional({
         .map((oc) => {
           const d = new Date(oc.data_hora);
           const ini = d.getHours() * 60 + d.getMinutes();
-          return { inicio: ini, fim: ini + (Number(oc.duracao_minutos) || 30) };
+          return { inicio: ini, fim: ini + (Number(oc.duracao_minutos) || 20) };
         });
 
       const agora = new Date();
@@ -264,12 +268,12 @@ function SeletorAgendaProfissional({
 
       const slotsMap = new Map();
       for (const janela of janelas) {
-        for (let m = janela.inicio; m + 30 <= janela.fim; m += 30) {
+        for (let m = janela.inicio; m + 20 <= janela.fim; m += 20) {
           const hora = minutosParaHora(m);
           if (slotsMap.has(hora)) continue;
           const passadoHoje = ehHoje && m <= minAgora;
           const ocupado = intervalosOcupados.some(
-            (oc) => m < oc.fim && m + 30 > oc.inicio
+            (oc) => m < oc.fim && m + 20 > oc.inicio
           );
           slotsMap.set(hora, {
             hora,
@@ -579,6 +583,9 @@ export default function Portal() {
   const [indiceExercicio, setIndiceExercicio] = useState(0);
   const [praticasHojeIds, setPraticasHojeIds] = useState([]);
 
+  const [receitas, setReceitas] = useState([]);
+  const [carregandoReceitas, setCarregandoReceitas] = useState(true);
+
   const [especialidades, setEspecialidades] = useState([]);
   const [profissionais, setProfissionais] = useState([]);
   const [disponibilidadesProf, setDisponibilidadesProf] = useState([]);
@@ -789,6 +796,17 @@ export default function Portal() {
     carregarPrescricoes();
     carregarCatalogosProfissionais();
 
+    const pacId = obterPacienteId();
+    if (pacId) {
+      setCarregandoReceitas(true);
+      listarReceitas(pacId)
+        .then((lista) => setReceitas(Array.isArray(lista) ? lista : []))
+        .catch(() => setReceitas([]))
+        .finally(() => setCarregandoReceitas(false));
+    } else {
+      setCarregandoReceitas(false);
+    }
+
     const aoCriarAgendamentoChat = () => {
       carregarConsultas();
       setAbaConsultas("proximas");
@@ -875,7 +893,7 @@ export default function Portal() {
         .map((oc) => {
           const d = new Date(oc.data_hora);
           const ini = d.getHours() * 60 + d.getMinutes();
-          return { inicio: ini, fim: ini + (Number(oc.duracao_minutos) || 30) };
+          return { inicio: ini, fim: ini + (Number(oc.duracao_minutos) || 20) };
         });
 
       const agora = new Date();
@@ -884,16 +902,16 @@ export default function Portal() {
 
       const slotsMap = new Map();
       for (const janela of janelas) {
-        for (let m = janela.inicio; m + 30 <= janela.fim; m += 30) {
+        for (let m = janela.inicio; m + 20 <= janela.fim; m += 20) {
           const hora = minutosParaHora(m);
           if (slotsMap.has(hora)) continue;
           const passadoHoje = ehHoje && m <= minAgora;
           const ocupado = intervalosOcupados.some(
-            (oc) => m < oc.fim && m + 30 > oc.inicio
+            (oc) => m < oc.fim && m + 20 > oc.inicio
           );
           slotsMap.set(hora, {
             hora,
-            fim: minutosParaHora(m + 30),
+            fim: minutosParaHora(m + 20),
             disponivel: !passadoHoje && !ocupado,
             motivo: passadoHoje ? "Encerrado" : ocupado ? "Ocupado" : "Livre",
           });
@@ -1031,7 +1049,7 @@ export default function Portal() {
           paciente_id: pacienteId,
           profissional_id: profissionalId,
           data_hora: dataHora.toISOString(),
-          duracao_minutos: 30,
+          duracao_minutos: 20,
           modalidade: novoAgendamento.modalidade,
         }),
       });
@@ -1684,85 +1702,81 @@ export default function Portal() {
         </Card>
       )}
 
-      <section className="patient-metric-grid">
-        <div className="patient-metric-card">
-          <div className="patient-metric-top">
-            <span className="patient-metric-icon metric-icon-purple">
-              ◷
-            </span>
-            <span className="patient-metric-label">Próxima consulta</span>
-          </div>
+      <div className="patient-content-grid portal-dashboard-grid">
+        <div className="portal-dashboard-left">
+          <section className="patient-metric-grid portal-left-metrics">
+            <div className="patient-metric-card portal-compact-metric">
+              <div className="patient-metric-top">
+                <span className="patient-metric-icon metric-icon-purple">
+                  ◷
+                </span>
+                <span className="patient-metric-label">Próxima consulta</span>
+              </div>
 
-          <div className="next-appointment-time">
-            {carregandoAgenda
-              ? "..."
-              : infoDataProxima
-                ? infoDataProxima.hora
-                : "--:--"}
-          </div>
+              <div className="next-appointment-time">
+                {carregandoAgenda
+                  ? "..."
+                  : infoDataProxima
+                    ? infoDataProxima.hora
+                    : "--:--"}
+              </div>
 
-          <strong className="next-appointment-date">
-            {carregandoAgenda
-              ? "Carregando agenda..."
-              : infoDataProxima
-                ? `${infoDataProxima.dataCompleta} · ${
-                    proximaConsulta.modalidade === "teleconsulta"
-                      ? "Teleconsulta"
-                      : "Presencial"
-                  }`
-                : "Nenhuma consulta agendada"}
-          </strong>
+              <strong className="next-appointment-date">
+                {carregandoAgenda
+                  ? "Carregando agenda..."
+                  : infoDataProxima
+                    ? `${infoDataProxima.dataCompleta} · ${
+                        proximaConsulta.modalidade === "teleconsulta"
+                          ? "Teleconsulta"
+                          : "Presencial"
+                      }`
+                    : "Nenhuma consulta agendada"}
+              </strong>
 
-          <p>
-            {proximaConsulta
-              ? nomeDoProfissional(proximaConsulta.profissional_id)
-              : "Clique em '+ Agendar consulta' para marcar."}
-          </p>
-        </div>
+              <p>
+                {proximaConsulta
+                  ? nomeDoProfissional(proximaConsulta.profissional_id)
+                  : "Clique em '+ Agendar consulta' para marcar."}
+              </p>
+            </div>
 
-        <div className="patient-metric-card">
-          <div className="patient-metric-top">
-            <span className="patient-metric-icon">📅</span>
-            <span className="patient-metric-label">Consultas ativas</span>
-          </div>
+            <div className="patient-metric-card portal-compact-metric portal-receitas-metric-card">
+              <div className="patient-metric-top portal-receitas-metric-top">
+                <div className="portal-receitas-metric-title">
+                  <span className="patient-metric-icon metric-icon-green">
+                    📄
+                  </span>
+                  <span className="patient-metric-label">Minhas receitas</span>
+                </div>
+                <button
+                  type="button"
+                  className="portal-ex-all-link"
+                  onClick={() => navigate("/portal/receitas")}
+                >
+                  Ver →
+                </button>
+              </div>
 
-          <div className="patient-metric-value">
-            {proximasConsultas.length}
-          </div>
+              <div className="patient-metric-value">
+                {carregandoReceitas ? "..." : receitas.length}
+              </div>
 
-          <p>
-            {historicoConsultas.length > 0
-              ? `${historicoConsultas.length} registro(s) no histórico.`
-              : "Seus próximos atendimentos agendados."}
-          </p>
-        </div>
+              <p>
+                {carregandoReceitas
+                  ? "Carregando receitas..."
+                  : receitas.length > 0
+                    ? `Última: ${
+                        receitas[0]?.nome_arquivo ||
+                        receitas[0]?.titulo ||
+                        "Receita disponível"
+                      }`
+                    : "Nenhuma receita emitida ainda."}
+              </p>
+            </div>
+          </section>
 
-        <div className="patient-metric-card">
-          <div className="patient-metric-top">
-            <span className="patient-metric-icon metric-icon-green">✓</span>
-            <span className="patient-metric-label">
-              Exercícios prescritos
-            </span>
-          </div>
-
-          <div className="patient-metric-value">
-            {praticasHojeIds.length}
-            <span> / {prescricoes.length}</span>
-          </div>
-
-          <p>
-            {carregandoExercicios
-              ? "Sincronizando prescrições..."
-              : prescricoes.length > 0
-                ? "Práticas registradas hoje no portal."
-                : "Nenhuma prescrição ativa no momento."}
-          </p>
-        </div>
-      </section>
-
-      <div className="patient-content-grid">
-        <Card
-          title="Minhas consultas"
+          <Card
+            title="Minhas consultas"
           action={
             <div className="portal-tabs-group">
               <Btn
@@ -2066,7 +2080,8 @@ export default function Portal() {
               )}
             </div>
           )}
-        </Card>
+          </Card>
+        </div>
 
         <div className="patient-side-stack">
           <Card

@@ -55,7 +55,7 @@ const initialFormData = {
   profissional_id: "",
   data: "",
   horario: "",
-  duracao_minutos: "30",
+  duracao_minutos: "20",
   modalidade: "presencial",
   link_teleconsulta: "",
 };
@@ -443,7 +443,7 @@ function getAppointmentStatus(status) {
 
 const NOMES_MESES_AGENDA = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const DIAS_SEMANA_CURTOS = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
-const SLOTS_PADRAO_AGENDA = ["08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30"];
+const SLOTS_PADRAO_AGENDA = ["08:00","08:20","08:40","09:00","09:20","09:40","10:00","10:20","10:40","11:00","11:20","11:40","13:00","13:20","13:40","14:00","14:20","14:40","15:00","15:20","15:40","16:00","16:20","16:40"];
 function formatarIsoLocal(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
 function CalendarioMensalAgenda({ selectedDate, onSelectDate, diasComConsulta = new Set(), bloquearPassado = false }) {
   const hojeIso = formatarIsoLocal(new Date());
@@ -997,11 +997,11 @@ export default function Agenda() {
 
   const horariosDisponiveisForm = useMemo(() => {
     if (!formData.data) return [];
-    const agora = new Date(), dur = Number(formData.duracao_minutos || 30);
+    const agora = new Date(), dur = 20;
     return SLOTS_PADRAO_AGENDA.map((slot) => {
       const ini = new Date(`${formData.data}T${slot}:00`), fim = new Date(ini.getTime() + dur * 60000);
-      const ocApi = horariosOcupadosForm.some((o) => { const a = new Date(o.data_hora), b = new Date(a.getTime() + Number(o.duracao_minutos || 30) * 60000); return ini < b && fim > a; });
-      const ocLoc = appointments.some((o) => (o.status === "agendado" || o.status === "aguardando") && String(o.profissional_id || "").toLowerCase() === meuProfissionalUuid.toLowerCase() && (() => { const a = new Date(o.data_hora), b = new Date(a.getTime() + Number(o.duracao_minutos || 30) * 60000); return ini < b && fim > a; })());
+      const ocApi = horariosOcupadosForm.some((o) => { const a = new Date(o.data_hora), b = new Date(a.getTime() + Number(o.duracao_minutos || 20) * 60000); return ini < b && fim > a; });
+      const ocLoc = appointments.some((o) => (o.status === "agendado" || o.status === "aguardando") && String(o.profissional_id || "").toLowerCase() === meuProfissionalUuid.toLowerCase() && (() => { const a = new Date(o.data_hora), b = new Date(a.getTime() + Number(o.duracao_minutos || 20) * 60000); return ini < b && fim > a; })());
       return { horario: slot, disponivel: ini > agora && !ocApi && !ocLoc };
     });
   }, [formData.data, formData.duracao_minutos, horariosOcupadosForm, appointments, meuProfissionalUuid]);
@@ -1121,7 +1121,7 @@ export default function Agenda() {
     const pacienteId = formData.paciente_id.trim();
     // O médico logado só pode agendar consulta para si mesmo
     const profissionalId = meuProfissionalUuid;
-    const duracao = Number(formData.duracao_minutos);
+    const duracao = 20;
 
     if (!UUID_REGEX.test(pacienteId) || !UUID_REGEX.test(profissionalId)) {
       showToast("Selecione ou informe UUIDs válidos para paciente e profissional.");
@@ -1739,21 +1739,6 @@ export default function Agenda() {
                     </div>
                   </div>
                 </div>
-                <label className="patient-field">
-                  <span>Duração</span>
-                  <select
-                    name="duracao_minutos"
-                    value={formData.duracao_minutos}
-                    onChange={handleFormChange}
-                  >
-                    <option value="15">15 minutos</option>
-                    <option value="30">30 minutos</option>
-                    <option value="40">40 minutos</option>
-                    <option value="45">45 minutos</option>
-                    <option value="60">60 minutos</option>
-                  </select>
-                </label>
-
                 {formData.modalidade === "teleconsulta" && (
                   <label className="patient-field" style={{ gridColumn: "1 / -1" }}>
                     <span>Link da sala virtual (Jitsi Meet — gerado automaticamente se ficar em branco)</span>

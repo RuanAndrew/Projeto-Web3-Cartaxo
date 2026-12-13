@@ -145,7 +145,7 @@ export default function AgendaConfigAdmin() {
   const [diaSemana, setDiaSemana] = useState(() =>
     diaSemanaDeData(dataInicial)
   );
-  const [duracaoMinutos, setDuracaoMinutos] = useState(15);
+  const duracaoMinutos = 20;
   const [slotsSelecionados, setSlotsSelecionados] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -853,8 +853,14 @@ export default function AgendaConfigAdmin() {
   return (
     <div className="page-stack schedule-page">
       <section className="schedule-panel">
-        <header className="schedule-panel-header">
-          <div className="schedule-panel-header-main">
+        <header
+          className="schedule-panel-header"
+          style={{ alignItems: "center", justifyContent: "space-between" }}
+        >
+          <div
+            className="schedule-panel-header-main"
+            style={{ alignItems: "center" }}
+          >
             <span
               className="schedule-panel-icon schedule-panel-icon-blue"
               aria-hidden="true"
@@ -871,26 +877,18 @@ export default function AgendaConfigAdmin() {
                 <polyline points="12 7 12 12 15.5 14" />
               </svg>
             </span>
-            <div>
-              <h2 className="card-title">
-                Agendar consulta para o médico (Recepção)
-              </h2>
-              <p className="card-description">
-                Selecione o médico, o paciente, a data e o horário comercial (15
-                ou 20 min, das 08:00 às 17:00). O agendamento aparece direto na
-                agenda do médico.
-              </p>
-            </div>
-          </div>
-
-          <div className="schedule-panel-header-actions">
+            <h2 className="card-title" style={{ margin: 0 }}>
+              Agendar consulta
+            </h2>
             {profissionalAtual && (
               <span className="schedule-header-badge schedule-badge-active">
-                {agendamentosDoMedico.length} consulta(s) na agenda de{" "}
+                {agendamentosDoMedico.length} consulta(s) ·{" "}
                 {profissionalAtual.nome}
               </span>
             )}
+          </div>
 
+          <div className="schedule-panel-header-actions">
             <Btn
               variant="primary"
               size="sm"
@@ -1072,29 +1070,9 @@ export default function AgendaConfigAdmin() {
                 </div>
 
                 <div className="schedule-step3-controls">
-                  <div
-                    className="schedule-duration-box"
-                    role="group"
-                    aria-label="Tempo fixo de cada consulta"
-                  >
-                    <span className="schedule-duration-label">
-                      Tempo por consulta:
-                    </span>
-                    {[15, 20].map((min) => (
-                      <button
-                        key={min}
-                        type="button"
-                        className={`duration-choice-btn ${
-                          duracaoMinutos === min
-                            ? "duration-choice-btn-active"
-                            : ""
-                        }`}
-                        onClick={() => handleTrocarDuracao(min)}
-                      >
-                        {min} minutos
-                      </button>
-                    ))}
-                  </div>
+                  <span className="schedule-duration-label">
+                    ⏱ Consulta padrão: 20 min (almoço 12:00–13:00)
+                  </span>
 
                   {slotsSelecionados.length > 0 && (
                     <button
@@ -1228,12 +1206,12 @@ export default function AgendaConfigAdmin() {
                   </div>
                 </div>
 
-                {/* BLOCO TARDE: 12:00 às 17:00 */}
+                {/* BLOCO TARDE: 13:00 às 17:00 */}
                 <div className="commercial-shift-block">
                   <div className="commercial-shift-block-header">
                     <div>
                       <strong>🌤 Turno da Tarde</strong>
-                      <span>12:00 às 17:00 ({slotsTarde.length} horários)</span>
+                      <span>13:00 às 17:00 ({slotsTarde.length} horários)</span>
                     </div>
                     <button
                       type="button"

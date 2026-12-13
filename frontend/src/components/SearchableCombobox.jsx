@@ -19,27 +19,37 @@ export function iniciaisDeNome(nome = "") {
   return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
 }
 
-export function gerarSlotsComerciais(duracaoMinutos = 15) {
-  const duracao = Number(duracaoMinutos) === 20 ? 20 : 15;
-  const inicioMin = 8 * 60; // 08:00
-  const fimMin = 17 * 60; // 17:00
+export const DURACAO_CONSULTA_MINUTOS = 20;
+
+export function gerarSlotsComerciais() {
+  const duracao = DURACAO_CONSULTA_MINUTOS;
+  const faixas = [
+    { inicioMin: 8 * 60, fimMin: 12 * 60, turno: "MANHA" }, // 08:00 às 12:00
+    { inicioMin: 13 * 60, fimMin: 17 * 60, turno: "TARDE" }, // 13:00 às 17:00 (almoço 12:00–13:00)
+  ];
   const slots = [];
 
-  for (let min = inicioMin; min + duracao <= fimMin; min += duracao) {
-    const hIni = String(Math.floor(min / 60)).padStart(2, "0");
-    const mIni = String(min % 60).padStart(2, "0");
-    const fimSlot = min + duracao;
-    const hFim = String(Math.floor(fimSlot / 60)).padStart(2, "0");
-    const mFim = String(fimSlot % 60).padStart(2, "0");
-    const inicio = `${hIni}:${mIni}`;
-    const fim = `${hFim}:${mFim}`;
-    slots.push({
-      key: `${inicio}-${fim}`,
-      inicio,
-      fim,
-      label: `${inicio} – ${fim}`,
-      turno: min < 12 * 60 ? "MANHA" : "TARDE",
-    });
+  for (const faixa of faixas) {
+    for (
+      let min = faixa.inicioMin;
+      min + duracao <= faixa.fimMin;
+      min += duracao
+    ) {
+      const hIni = String(Math.floor(min / 60)).padStart(2, "0");
+      const mIni = String(min % 60).padStart(2, "0");
+      const fimSlot = min + duracao;
+      const hFim = String(Math.floor(fimSlot / 60)).padStart(2, "0");
+      const mFim = String(fimSlot % 60).padStart(2, "0");
+      const inicio = `${hIni}:${mIni}`;
+      const fim = `${hFim}:${mFim}`;
+      slots.push({
+        key: `${inicio}-${fim}`,
+        inicio,
+        fim,
+        label: `${inicio} – ${fim}`,
+        turno: faixa.turno,
+      });
+    }
   }
 
   return slots;

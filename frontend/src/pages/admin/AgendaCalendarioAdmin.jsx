@@ -168,7 +168,7 @@ export default function AgendaCalendarioAdmin() {
   const [loading, setLoading] = useState(false);
 
   const [dataSelecionada, setDataSelecionada] = useState(hoje);
-  const [duracaoMinutos, setDuracaoMinutos] = useState(15);
+  const duracaoMinutos = 20;
   const [slotsParaAdicionar, setSlotsParaAdicionar] = useState([]);
   const [salvando, setSalvando] = useState(false);
 
@@ -721,8 +721,18 @@ export default function AgendaCalendarioAdmin() {
   return (
     <div className="page-stack schedule-page">
       <section className="schedule-panel">
-        <header className="schedule-panel-header">
-          <div className="schedule-panel-header-main">
+        <header
+          className="schedule-panel-header"
+          style={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "16px",
+          }}
+        >
+          <div
+            className="schedule-panel-header-main"
+            style={{ alignItems: "center", gap: "14px" }}
+          >
             <Btn
               variant="secondary"
               size="sm"
@@ -734,22 +744,16 @@ export default function AgendaCalendarioAdmin() {
                 )
               }
             >
-              ← Voltar para Configurar Agenda
+              ← Voltar
             </Btn>
 
-            <div>
-              <h2 className="card-title">
-                Calendário Mensal da Agenda
-                {profissionalAtual ? ` — ${profissionalAtual.nome}` : ""}
-              </h2>
-              <p className="card-description">
-                Clique em qualquer dia do calendário para ver os pacientes
-                agendados ou marcar novas consultas naquela data.
-              </p>
-            </div>
+            <h2 className="card-title" style={{ margin: 0 }}>
+              Calendário Mensal da Agenda
+              {profissionalAtual ? ` — ${profissionalAtual.nome}` : ""}
+            </h2>
           </div>
 
-          <div style={{ minWidth: "310px", maxWidth: "380px", width: "100%" }}>
+          <div style={{ minWidth: "280px", maxWidth: "340px", width: "100%" }}>
             <SearchableCombobox
               id="calendario-select-profissional"
               placeholder="Pesquisar médico por nome ou CRM..."
@@ -1029,25 +1033,9 @@ export default function AgendaCalendarioAdmin() {
                       <option value="teleconsulta">Teleconsulta</option>
                     </select>
 
-                    <div className="schedule-duration-toggle">
-                      {[15, 20].map((min) => (
-                        <button
-                          key={min}
-                          type="button"
-                          className={`date-shortcut-chip ${
-                            duracaoMinutos === min
-                              ? "date-shortcut-chip-active"
-                              : ""
-                          }`}
-                          onClick={() => {
-                            setDuracaoMinutos(min);
-                            setSlotsParaAdicionar([]);
-                          }}
-                        >
-                          ⏱ {min} min
-                        </button>
-                      ))}
-                    </div>
+                    <span className="schedule-duration-label">
+                      ⏱ 20 min fixo
+                    </span>
                   </div>
 
                   <div className="commercial-slots-grid-noscroll">
