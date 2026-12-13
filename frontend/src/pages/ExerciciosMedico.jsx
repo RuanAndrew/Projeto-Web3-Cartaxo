@@ -427,11 +427,7 @@ export default function ExerciciosMedico() {
   async function handleCriarEAdicionarNovo(event) {
     event.preventDefault();
     if (!pacienteSelecionadoId) return;
-    if (
-      !formNovo.nome.trim() ||
-      !formNovo.descricao.trim() ||
-      !formNovo.frequencia.trim()
-    ) {
+    if (!formNovo.nome.trim() || !formNovo.frequencia.trim()) {
       return;
     }
 
@@ -516,14 +512,27 @@ export default function ExerciciosMedico() {
 
   return (
     <main className="page-stack ex-med-page">
-      {/* BARRA DE SELEÇÃO DO PACIENTE */}
-      <section className="card ex-patient-bar">
-        <div className="ex-patient-bar-field">
-          <span className="ex-bar-label">Paciente</span>
-          <div className="ex-patient-combobox-wrap">
+      {/* ESTADO INICIAL: BUSCA CENTRALIZADA E LIMPA */}
+      {!pacienteSelecionadoId ? (
+        <section className="card ex-centered-search-card">
+          <span className="ex-centered-search-icon" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          </span>
+          <h3>Buscar paciente</h3>
+          <div className="ex-centered-combobox-wrap">
             <SearchableCombobox
               id="exercicios-paciente-combobox"
-              placeholder="Buscar paciente por nome ou CPF..."
+              placeholder="Digite o nome ou CPF do paciente..."
               value={pacienteSelecionadoId}
               options={opcoesPacientes}
               selectedOption={opcaoPacienteSelecionado}
@@ -534,9 +543,28 @@ export default function ExerciciosMedico() {
               onSelect={(novoId) => setPacienteSelecionadoId(novoId)}
             />
           </div>
-        </div>
+        </section>
+      ) : (
+        /* BARRA COMPACTA QUANDO HÁ PACIENTE SELECIONADO */
+        <section className="card ex-patient-bar">
+          <div className="ex-patient-bar-field">
+            <span className="ex-bar-label">Paciente</span>
+            <div className="ex-patient-combobox-wrap">
+              <SearchableCombobox
+                id="exercicios-paciente-combobox"
+                placeholder="Buscar paciente por nome ou CPF..."
+                value={pacienteSelecionadoId}
+                options={opcoesPacientes}
+                selectedOption={opcaoPacienteSelecionado}
+                searching={buscandoPacientes}
+                hintText="Nome ou CPF"
+                emptyMessage="Nenhum paciente encontrado."
+                onSearchChange={setTermoBuscaPaciente}
+                onSelect={(novoId) => setPacienteSelecionadoId(novoId)}
+              />
+            </div>
+          </div>
 
-        {pacienteSelecionadoId && (
           <Btn
             variant={mostrarPainelAdicionar ? "secondary" : "primary"}
             onClick={() =>
@@ -547,13 +575,6 @@ export default function ExerciciosMedico() {
           >
             {mostrarPainelAdicionar ? "Fechar" : "+ Adicionar exercício"}
           </Btn>
-        )}
-      </section>
-
-      {/* ESTADO INICIAL QUANDO NENHUM PACIENTE FOI SELECIONADO */}
-      {!pacienteSelecionadoId && (
-        <section className="card ex-empty-patient-state">
-          <p>Selecione um paciente acima para ver ou adicionar exercícios.</p>
         </section>
       )}
 
@@ -762,9 +783,8 @@ export default function ExerciciosMedico() {
                 </label>
 
                 <label className="patient-field ex-span-full">
-                  <span>Instruções *</span>
+                  <span>Instruções (opcional)</span>
                   <textarea
-                    required
                     maxLength={5000}
                     rows={3}
                     placeholder="Como executar o exercício..."

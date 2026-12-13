@@ -11,7 +11,7 @@ class ExercicioCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     nome: str = Field(min_length=1, max_length=100)
-    descricao: str = Field(min_length=1, max_length=5000)
+    descricao: str = Field(default="", max_length=5000)
     link_video: str | None = Field(default=None, max_length=255)
 
     @field_validator("link_video")

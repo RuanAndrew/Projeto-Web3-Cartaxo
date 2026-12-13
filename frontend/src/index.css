@@ -12759,3 +12759,44 @@ p {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* Estado inicial limpo e centralizado da tela de Exercícios do Médico */
+.ex-centered-search-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 300px;
+  padding: 40px 24px !important;
+  text-align: center;
+}
+
+.ex-centered-search-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border-radius: 14px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #2563eb;
+}
+
+.ex-centered-search-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.ex-centered-search-card h3 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.ex-centered-combobox-wrap {
+  width: 100%;
+  max-width: 480px;
+  text-align: left;
+}
