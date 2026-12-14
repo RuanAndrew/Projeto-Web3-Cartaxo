@@ -409,3 +409,111 @@ async def test_alterar_propria_senha_revoga_refresh_tokens(
     )
     assert resp.status_code == 200
     assert str(usuario.id) in sessoes_mock["revogados_usuario"]
+
+@pytest.mark.asyncio
+async def test_health_auth_saudavel_e_redis_indisponivel(
+    client: AsyncClient, monkeypatch
+):
+    from unittest.mock import AsyncMock, MagicMock
+    import src.main as auth_main
+
+    class _FakeSessionCtx:
+        async def __aenter__(self):
+            session = MagicMock()
+            session.execute = AsyncMock(return_value=MagicMock())
+            return session
+
+        async def __aexit__(self, *args):
+            pass
+
+    monkeypatch.setattr(auth_main, "SessionLocal", lambda: _FakeSessionCtx())
+    monkeypatch.setattr(auth_main.redis_client, "ping", AsyncMock(return_value=True))
+
+    resp_ok = await client.get("/health")
+    assert resp_ok.status_code == 200
+    assert resp_ok.json() == {
+        "status": "ok",
+        "servico": "auth-service",
+        "database": True,
+        "redis": True,
+    }
+
+    monkeypatch.setattr(
+        auth_main.redis_client, "ping", AsyncMock(side_effect=ConnectionError("redis down"))
+    )
+    resp_sem_redis = await client.get("/health")
+    assert resp_sem_redis.status_code == 200
+    assert resp_sem_redis.json()["database"] is True
+    assert resp_sem_redis.json()["redis"] is False
+
+
+@pytest.mark.asyncio
+async def test_health_auth_banco_indisponivel_retorna_503(
+    client: AsyncClient, monkeypatch
+):
+    from unittest.mock import AsyncMock, MagicMock
+    import src.main as auth_main
+
+    class _FakeSessionErroCtx:
+        async def __aenter__(self):
+            session = MagicMock()
+            session.execute = AsyncMock(side_effect=RuntimeError("db down"))
+            return session
+
+        async def __aexit__(self, *args):
+            pass
+
+    monkeypatch.setattr(auth_main, "SessionLocal", lambda: _FakeSessionErroCtx())
+    monkeypatch.setattr(auth_main.redis_client, "ping", AsyncMock(return_value=True))
+
+    resp = await client.get("/health")
+    assert resp.status_code == 503
+    assert resp.json()["status"] == "degradado"
+    assert resp.json()["database"] is False
+
+
+@pytest.mark.asyncio
+async def test_autocadastro_paciente_sucesso(
+    client: AsyncClient, fake_db: FakeAsyncDB, monkeypatch
+):
+    paciente_criado = {
+        "id": str(uuid.uuid4()),
+        "nome_completo": "Lucas Lima",
+        "cpf": "88877766655",
+        "data_nascimento": "1996-08-20",
+    }
+
+    class MockClientSucesso:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, url, **kwargs):
+            return FakeResponse(200, {"items": []})
+
+        async def post(self, url, **kwargs):
+            return FakeResponse(201, paciente_criado)
+
+        async def put(self, url, **kwargs):
+            return FakeResponse(200, paciente_criado)
+
+    monkeypatch.setattr(
+        auth_router.httpx, "AsyncClient", lambda **kw: MockClientSucesso()
+    )
+
+    resp = await client.post(
+        "/auth/autocadastro-paciente",
+        json={
+            "nome_completo": "Lucas Lima",
+            "cpf": "88877766655",
+            "data_nascimento": "1996-08-20",
+            "telefone_principal": "81988887777",
+            "email": "lucas@clinica.dev",
+            "senha": "SenhaSegura123",
+        },
+    )
+    assert resp.status_code in (200, 201)
+    assert len(fake_db.usuarios) == 1
+    assert fake_db.usuarios[0].email == "lucas@clinica.dev"
