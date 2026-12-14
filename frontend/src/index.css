@@ -13163,3 +13163,170 @@ p {
   color: #64748b;
   font-size: 12.5px;
 }
+
+/* Tela de Consultas e Histórico da Recepção (/recepcao/consultas) */
+.rec-lookup-topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e2ece7;
+}
+
+.rec-lookup-tabs {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 10px;
+  background: #edf5f1;
+  gap: 4px;
+}
+
+.rec-lookup-tab {
+  border: none;
+  background: transparent;
+  color: #335447;
+  font-size: 13.5px;
+  font-weight: 750;
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.rec-lookup-tab-active {
+  background: #059669;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.22);
+}
+
+.rec-lookup-search-box {
+  flex: 1;
+  min-width: 260px;
+  max-width: 440px;
+}
+
+.rec-lookup-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 210px;
+  color: #64748b;
+  text-align: center;
+}
+
+.rec-lookup-empty-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 12px;
+  background: #ecfdf5;
+  color: #059669;
+  font-size: 20px;
+}
+
+.rec-lookup-results {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.rec-lookup-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f6fbf8;
+  border: 1px solid #dcece4;
+}
+
+.rec-lookup-target-info {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.rec-lookup-target-info strong {
+  display: block;
+  color: #0f172a;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.rec-lookup-target-info small {
+  color: #64748b;
+  font-size: 12.5px;
+}
+
+.rec-lookup-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rec-lookup-date-filters {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rec-lookup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rec-lookup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.rec-lookup-date-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 112px;
+}
+
+.rec-lookup-date-col strong {
+  color: #0f172a;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.rec-lookup-date-col span {
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rec-lookup-main-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 180px;
+}
+
+.rec-lookup-main-col strong {
+  color: #1e293b;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.rec-lookup-main-col small {
+  color: #64748b;
+  font-size: 12.5px;
+  text-transform: capitalize;
+}

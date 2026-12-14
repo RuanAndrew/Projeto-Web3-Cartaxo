@@ -5,7 +5,7 @@ import { obterUsuario } from "../../utils/auth.js";
 
 const receptionNavigation = [
   {
-    label: "Configurar Agenda",
+    label: "Agendamento",
     path: "/recepcao/agenda",
     icon: (
       <svg
@@ -18,6 +18,23 @@ const receptionNavigation = [
       >
         <circle cx="12" cy="12" r="10" />
         <polyline points="12 6 12 12 16 14" />
+      </svg>
+    ),
+  },
+  {
+    label: "Consultas",
+    path: "/recepcao/consultas",
+    icon: (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="11" cy="11" r="8" />
+        <line x1="21" y1="21" x2="16.65" y2="16.65" />
       </svg>
     ),
   },
@@ -45,6 +62,7 @@ const receptionNavigation = [
 const TITLES = {
   "/recepcao/agenda": "Agendamento de Consultas",
   "/recepcao/agenda/calendario": "Calendário da Agenda",
+  "/recepcao/consultas": "Consultas e Histórico",
   "/recepcao/pacientes": "Cadastro de Pacientes",
   "/recepcao/perfil": "Meu Perfil",
 };

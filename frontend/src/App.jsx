@@ -32,6 +32,7 @@ import EspecialidadesAdmin from "./pages/admin/EspecialidadesAdmin.jsx";
 import ProfissionaisAdmin from "./pages/admin/ProfissionaisAdmin.jsx";
 import AgendaConfigAdmin from "./pages/admin/AgendaConfigAdmin.jsx";
 import AgendaCalendarioAdmin from "./pages/admin/AgendaCalendarioAdmin.jsx";
+import ConsultasRecepcao from "./pages/admin/ConsultasRecepcao.jsx";
 import CadastroUsuariosAdmin from "./pages/admin/CadastroUsuariosAdmin.jsx";
 import ListaUsuariosAdmin from "./pages/admin/ListaUsuariosAdmin.jsx";
 
@@ -230,6 +231,7 @@ export default function App() {
             <Route index element={<Navigate to="/recepcao/agenda" replace />} />
             <Route path="agenda" element={<AgendaConfigAdmin />} />
             <Route path="agenda/calendario" element={<AgendaCalendarioAdmin />} />
+            <Route path="consultas" element={<ConsultasRecepcao />} />
             <Route path="pacientes" element={<Pacientes />} />
             <Route path="perfil" element={<PerfilConta />} />
           </Route>
