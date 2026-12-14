@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import Btn from "../../components/Btn.jsx";
+import SeletorEspecialidadesBusca from "../../components/SeletorEspecialidadesBusca.jsx";
 import { useToast } from "../../components/ToastProvider.jsx";
 import {
   alterarStatusUsuario,
@@ -10,7 +11,6 @@ import {
 } from "../../services/autenticacao.js";
 import {
   alterarStatusProfissional,
-  criarEspecialidade,
   definirEspecialidadesProfissional,
   listarEspecialidades,
   listarProfissionais,
@@ -19,14 +19,14 @@ import {
 
 const FILTROS_PERFIL = [
   { id: "TODOS", label: "Todos" },
-  { id: "PROFISSIONAL", label: "Médicos" },
+  { id: "PROFISSIONAL", label: "Profissionais de Saúde" },
   { id: "ATENDENTE", label: "Atendentes" },
   { id: "PACIENTE", label: "Pacientes" },
   { id: "ADMIN", label: "Administradores" },
 ];
 
 const LABEL_PERFIL = {
-  PROFISSIONAL: "Médico",
+  PROFISSIONAL: "Profissional de Saúde",
   ATENDENTE: "Atendente",
   PACIENTE: "Paciente",
   ADMIN: "Admin",
@@ -80,11 +80,9 @@ export default function ListaUsuariosAdmin() {
   const [resetUserId, setResetUserId] = useState(null);
   const [novaSenha, setNovaSenha] = useState("");
 
-  // Edição inline de especialidades dos médicos
+  // Edição inline de especialidades dos profissionais de saúde
   const [espUserId, setEspUserId] = useState(null);
   const [espSelecionadas, setEspSelecionadas] = useState([]);
-  const [novaEspNome, setNovaEspNome] = useState("");
-  const [criandoEsp, setCriandoEsp] = useState(false);
 
   const carregarLista = useCallback(async () => {
     setLoading(true);
@@ -269,38 +267,6 @@ export default function ListaUsuariosAdmin() {
     setResetUserId(null);
     setEspUserId(usuario.id);
     setEspSelecionadas((prof?.especialidades || []).map((e) => e.id));
-    setNovaEspNome("");
-  }
-
-  function toggleEspecialidade(id) {
-    setEspSelecionadas((atuais) =>
-      atuais.includes(id)
-        ? atuais.filter((item) => item !== id)
-        : [...atuais, id]
-    );
-  }
-
-  async function handleCriarNovaEspecialidade() {
-    const limpo = novaEspNome.trim();
-    if (!limpo || criandoEsp) return;
-    setCriandoEsp(true);
-    try {
-      const criada = await criarEspecialidade(limpo);
-      setEspecialidades((atuais) =>
-        [...atuais, criada].sort((a, b) =>
-          a.nome.localeCompare(b.nome, "pt-BR")
-        )
-      );
-      setEspSelecionadas((atuais) =>
-        atuais.includes(criada.id) ? atuais : [...atuais, criada.id]
-      );
-      setNovaEspNome("");
-      showToast(`Especialidade "${criada.nome}" criada.`);
-    } catch (err) {
-      showToast(err.message || "Erro ao criar especialidade.");
-    } finally {
-      setCriandoEsp(false);
-    }
   }
 
   async function handleSalvarEspecialidades(usuario) {
@@ -368,7 +334,7 @@ export default function ListaUsuariosAdmin() {
 
           <div className="history-kpi-bar">
             <span className="calendar-summary-chip calendar-summary-chip-confirmed">
-              Médicos: {contadores.PROFISSIONAL}
+              Profissionais de Saúde: {contadores.PROFISSIONAL}
             </span>
             <span className="calendar-summary-chip calendar-summary-chip-completed">
               Atendentes: {contadores.ATENDENTE}
@@ -451,7 +417,6 @@ export default function ListaUsuariosAdmin() {
             <thead>
               <tr>
                 <th>Usuário</th>
-                <th>E-mail de login</th>
                 <th>Perfil</th>
                 <th>CPF</th>
                 <th>Cadastro</th>
@@ -482,6 +447,7 @@ export default function ListaUsuariosAdmin() {
                           </span>
                           <div>
                             <strong>{u.nome}</strong>
+                            <small className="patient-table-sub">{u.email}</small>
                             {u.perfil === "PROFISSIONAL" && (
                               <div className="admin-user-specialty-tags">
                                 {espsMedico.length > 0 ? (
@@ -502,9 +468,6 @@ export default function ListaUsuariosAdmin() {
                             )}
                           </div>
                         </div>
-                      </td>
-                      <td>
-                        <span className="patient-mono-pill">{u.email}</span>
                       </td>
                       <td>
                         <span className="patient-record-badge">
@@ -596,7 +559,7 @@ export default function ListaUsuariosAdmin() {
 
                     {isEditingEsp && u.perfil === "PROFISSIONAL" && (
                       <tr className="admin-specialty-table-row">
-                        <td colSpan="7">
+                        <td colSpan="6">
                           <div className="admin-inline-specialties-panel">
                             <div className="admin-inline-specialties-header">
                               <strong>
@@ -625,46 +588,12 @@ export default function ListaUsuariosAdmin() {
                               </div>
                             </div>
 
-                            <div className="chip-selector">
-                              {especialidades.map((esp) => {
-                                const marcada = espSelecionadas.includes(
-                                  esp.id
-                                );
-                                return (
-                                  <button
-                                    key={esp.id}
-                                    type="button"
-                                    aria-pressed={marcada}
-                                    onClick={() => toggleEspecialidade(esp.id)}
-                                    className={`chip-option ${
-                                      marcada ? "chip-option-active" : ""
-                                    }`}
-                                  >
-                                    <span>{marcada ? "✓" : "+"}</span>
-                                    <span>{esp.nome}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            <div className="admin-quick-specialty-row">
-                              <input
-                                type="text"
-                                className="form-input"
-                                placeholder="Nova especialidade..."
-                                maxLength={100}
-                                value={novaEspNome}
-                                onChange={(e) => setNovaEspNome(e.target.value)}
-                              />
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline"
-                                disabled={criandoEsp || !novaEspNome.trim()}
-                                onClick={handleCriarNovaEspecialidade}
-                              >
-                                + Criar especialidade
-                              </button>
-                            </div>
+                            <SeletorEspecialidadesBusca
+                              especialidades={especialidades}
+                              selecionadasIds={espSelecionadas}
+                              onChange={setEspSelecionadas}
+                              placeholder="Pesquisar especialidade para adicionar..."
+                            />
                           </div>
                         </td>
                       </tr>
@@ -675,7 +604,7 @@ export default function ListaUsuariosAdmin() {
 
               {!usuariosFiltrados.length && (
                 <tr>
-                  <td colSpan="7" className="patient-empty-cell">
+                  <td colSpan="6" className="patient-empty-cell">
                     {loading
                       ? "Carregando usuários..."
                       : "Nenhum usuário encontrado para os filtros selecionados."}

@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import Btn from "../../components/Btn.jsx";
+import SeletorEspecialidadesBusca from "../../components/SeletorEspecialidadesBusca.jsx";
 import { useToast } from "../../components/ToastProvider.jsx";
 import { cadastrarUsuario } from "../../services/autenticacao.js";
 import {
-  criarEspecialidade,
   criarProfissional,
   listarEspecialidades,
 } from "../../services/profissionaisApi.js";
@@ -15,16 +15,18 @@ import { garantirSessaoValida, obterToken } from "../../utils/auth.js";
 const PERFIS_CADASTRO = [
   {
     id: "PROFISSIONAL",
-    label: "Médico / Profissional",
-    shortLabel: "Médico",
+    label: "Profissional de Saúde",
+    shortLabel: "Profissional de Saúde",
+    tabLabel: "Profissionais de Saúde",
     description:
-      "Cria o login e senha de acesso à Área Médica e registra o profissional na equipe clínica.",
-    emailPlaceholder: "dr.nome@clinica.dev",
+      "Cria o login e senha de acesso à Área Clínica e registra o profissional na equipe.",
+    emailPlaceholder: "profissional.nome@clinica.dev",
   },
   {
     id: "ATENDENTE",
     label: "Atendente / Recepção",
     shortLabel: "Atendente",
+    tabLabel: "Atendente",
     description:
       "Cria o login e senha de acesso à Central de Recepção para marcação de consultas e triagem.",
     emailPlaceholder: "recepcao.nome@clinica.dev",
@@ -33,6 +35,7 @@ const PERFIS_CADASTRO = [
     id: "PACIENTE",
     label: "Paciente",
     shortLabel: "Paciente",
+    tabLabel: "Paciente",
     description:
       "Cria o login e senha de acesso ao Portal do Paciente e vincula o prontuário cadastral.",
     emailPlaceholder: "paciente.nome@clinica.dev",
@@ -91,8 +94,6 @@ export default function CadastroUsuariosAdmin() {
   const [form, setForm] = useState(initialForm);
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [especialidades, setEspecialidades] = useState([]);
-  const [novaEspecialidade, setNovaEspecialidade] = useState("");
-  const [criandoEsp, setCriandoEsp] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const [usuarioCriado, setUsuarioCriado] = useState(null);
@@ -123,46 +124,6 @@ export default function CadastroUsuariosAdmin() {
       confirmarSenha: nova,
     }));
     setMostrarSenha(true);
-  }
-
-  function toggleEspecialidadeCadastro(id) {
-    setForm((curr) => {
-      const atuais = Array.isArray(curr.especialidade_ids)
-        ? curr.especialidade_ids
-        : [];
-      return {
-        ...curr,
-        especialidade_ids: atuais.includes(id)
-          ? atuais.filter((item) => item !== id)
-          : [...atuais, id],
-      };
-    });
-  }
-
-  async function handleCriarEspecialidadeRapida() {
-    const limpo = novaEspecialidade.trim();
-    if (!limpo || criandoEsp) return;
-    setCriandoEsp(true);
-    try {
-      const criada = await criarEspecialidade(limpo);
-      setEspecialidades((atuais) =>
-        [...atuais, criada].sort((a, b) =>
-          a.nome.localeCompare(b.nome, "pt-BR")
-        )
-      );
-      setForm((curr) => ({
-        ...curr,
-        especialidade_ids: (curr.especialidade_ids || []).includes(criada.id)
-          ? curr.especialidade_ids
-          : [...(curr.especialidade_ids || []), criada.id],
-      }));
-      setNovaEspecialidade("");
-      showToast(`Especialidade "${criada.nome}" criada.`);
-    } catch (err) {
-      showToast(err.message || "Erro ao criar especialidade.");
-    } finally {
-      setCriandoEsp(false);
-    }
   }
 
   async function handleSubmit(event) {
@@ -339,7 +300,7 @@ export default function CadastroUsuariosAdmin() {
                   onClick={() => selecionarPerfil(item.id)}
                 >
                   <div className="history-mode-tab-title">
-                    <span>＋ Cadastrar {item.shortLabel}</span>
+                    <span>＋ {item.tabLabel}</span>
                     {ativo && (
                       <span className="history-mode-tab-badge">Selecionado</span>
                     )}
@@ -524,56 +485,18 @@ export default function CadastroUsuariosAdmin() {
                   />
                 </label>
 
-                <div className="patient-field patient-span-2">
+                <div className="patient-field">
                   <span>
                     Especialidades ({(form.especialidade_ids || []).length})
                   </span>
-                  {especialidades.length > 0 && (
-                    <div
-                      className="chip-selector"
-                      role="group"
-                      aria-label="Selecionar especialidades do médico"
-                    >
-                      {especialidades.map((esp) => {
-                        const marcada = (form.especialidade_ids || []).includes(
-                          esp.id
-                        );
-                        return (
-                          <button
-                            key={esp.id}
-                            type="button"
-                            aria-pressed={marcada}
-                            onClick={() => toggleEspecialidadeCadastro(esp.id)}
-                            className={`chip-option ${
-                              marcada ? "chip-option-active" : ""
-                            }`}
-                          >
-                            <span>{marcada ? "✓" : "+"}</span>
-                            <span>{esp.nome}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  <div className="admin-quick-specialty-row">
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="Nova especialidade..."
-                      maxLength={100}
-                      value={novaEspecialidade}
-                      onChange={(e) => setNovaEspecialidade(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline"
-                      disabled={criandoEsp || !novaEspecialidade.trim()}
-                      onClick={handleCriarEspecialidadeRapida}
-                    >
-                      + Criar
-                    </button>
-                  </div>
+                  <SeletorEspecialidadesBusca
+                    especialidades={especialidades}
+                    selecionadasIds={form.especialidade_ids || []}
+                    onChange={(ids) =>
+                      setForm((curr) => ({ ...curr, especialidade_ids: ids }))
+                    }
+                    placeholder="Pesquisar especialidade..."
+                  />
                 </div>
               </div>
             </div>

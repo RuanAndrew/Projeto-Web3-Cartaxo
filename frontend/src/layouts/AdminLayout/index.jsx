@@ -43,25 +43,6 @@ const adminNavigation = [
     ),
   },
   {
-    label: "Profissionais",
-    path: "/admin/profissionais",
-    icon: (
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" />
-        <path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />
-        <path d="M12 14v4" />
-        <path d="M10 16h4" />
-      </svg>
-    ),
-  },
-  {
     label: "Especialidades",
     path: "/admin/especialidades",
     icon: (

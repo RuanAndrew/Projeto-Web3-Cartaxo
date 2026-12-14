@@ -16,6 +16,9 @@ export default function EspecialidadesAdmin() {
   const [especialidades, setEspecialidades] = useState([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  const [paginaAtual, setPaginaAtual] = useState(1);
+
+  const ITENS_POR_PAGINA = 7;
 
   const [nome, setNome] = useState("");
   const [editandoId, setEditandoId] = useState(null);
@@ -45,6 +48,35 @@ export default function EspecialidadesAdmin() {
       item.nome.toLowerCase().includes(termo)
     );
   }, [especialidades, query]);
+
+  useEffect(() => {
+    setPaginaAtual(1);
+  }, [query]);
+
+  const totalPaginas = Math.max(
+    1,
+    Math.ceil(filtradas.length / ITENS_POR_PAGINA)
+  );
+  const paginaSegura = Math.min(paginaAtual, totalPaginas);
+
+  const especialidadesPaginadas = useMemo(() => {
+    const inicio = (paginaSegura - 1) * ITENS_POR_PAGINA;
+    return filtradas.slice(inicio, inicio + ITENS_POR_PAGINA);
+  }, [filtradas, paginaSegura]);
+
+  const paginasVisiveis = useMemo(() => {
+    if (totalPaginas <= 7) {
+      return Array.from({ length: totalPaginas }, (_, i) => i + 1);
+    }
+    const lista = [1];
+    const ini = Math.max(2, paginaSegura - 1);
+    const fim = Math.min(totalPaginas - 1, paginaSegura + 1);
+    if (ini > 2) lista.push("...");
+    for (let p = ini; p <= fim; p += 1) lista.push(p);
+    if (fim < totalPaginas - 1) lista.push("...");
+    lista.push(totalPaginas);
+    return lista;
+  }, [totalPaginas, paginaSegura]);
 
   function iniciarEdicao(item) {
     setEditandoId(item.id);
@@ -198,40 +230,107 @@ export default function EspecialidadesAdmin() {
               </p>
             </div>
           ) : (
-            <div className="records-list">
-              {filtradas.map((item) => (
-                <article className="record-list-row" key={item.id}>
-                  <div
-                    className="patient-avatar avatar-lavender"
-                    aria-hidden="true"
+            <>
+              <div className="records-list">
+                {especialidadesPaginadas.map((item) => (
+                  <article className="record-list-row" key={item.id}>
+                    <div
+                      className="patient-avatar avatar-lavender"
+                      aria-hidden="true"
+                    >
+                      {item.nome.slice(0, 2).toUpperCase()}
+                    </div>
+
+                    <div className="record-list-patient">
+                      <strong>{item.nome}</strong>
+                      <small>Código #{item.id}</small>
+                    </div>
+
+                    <div className="admin-row-actions">
+                      <Btn
+                        variant="outline"
+                        size="small"
+                        onClick={() => iniciarEdicao(item)}
+                      >
+                        Editar
+                      </Btn>
+                      <Btn
+                        variant="danger"
+                        size="small"
+                        onClick={() => handleRemover(item)}
+                      >
+                        Excluir
+                      </Btn>
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              {totalPaginas > 1 && (
+                <div className="admin-users-pagination">
+                  <span className="admin-users-pagination-info">
+                    Exibindo{" "}
+                    <strong>
+                      {(paginaSegura - 1) * ITENS_POR_PAGINA + 1}–
+                      {Math.min(
+                        paginaSegura * ITENS_POR_PAGINA,
+                        filtradas.length
+                      )}
+                    </strong>{" "}
+                    de <strong>{filtradas.length}</strong> especialidade(s)
+                  </span>
+
+                  <nav
+                    className="admin-users-pagination-nav"
+                    aria-label="Paginação de especialidades"
                   >
-                    {item.nome.slice(0, 2).toUpperCase()}
-                  </div>
-
-                  <div className="record-list-patient">
-                    <strong>{item.nome}</strong>
-                    <small>Código #{item.id}</small>
-                  </div>
-
-                  <div className="admin-row-actions">
-                    <Btn
-                      variant="outline"
-                      size="small"
-                      onClick={() => iniciarEdicao(item)}
+                    <button
+                      type="button"
+                      className="admin-page-btn"
+                      disabled={paginaSegura <= 1}
+                      onClick={() => setPaginaAtual((p) => Math.max(1, p - 1))}
                     >
-                      Editar
-                    </Btn>
-                    <Btn
-                      variant="danger"
-                      size="small"
-                      onClick={() => handleRemover(item)}
+                      ‹ Anterior
+                    </button>
+
+                    {paginasVisiveis.map((item, idx) =>
+                      item === "..." ? (
+                        <span key={`sep-${idx}`} className="admin-page-ellipsis">
+                          …
+                        </span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          aria-current={
+                            paginaSegura === item ? "page" : undefined
+                          }
+                          className={`admin-page-num-btn ${
+                            paginaSegura === item
+                              ? "admin-page-num-btn-active"
+                              : ""
+                          }`}
+                          onClick={() => setPaginaAtual(item)}
+                        >
+                          {item}
+                        </button>
+                      )
+                    )}
+
+                    <button
+                      type="button"
+                      className="admin-page-btn"
+                      disabled={paginaSegura >= totalPaginas}
+                      onClick={() =>
+                        setPaginaAtual((p) => Math.min(totalPaginas, p + 1))
+                      }
                     >
-                      Excluir
-                    </Btn>
-                  </div>
-                </article>
-              ))}
-            </div>
+                      Próxima ›
+                    </button>
+                  </nav>
+                </div>
+              )}
+            </>
           )}
         </Card>
       </div>

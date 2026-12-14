@@ -11938,6 +11938,7 @@ p {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-width: 560px;
   padding: 14px 16px;
   border-radius: 12px;
   background: #fff7ed;
@@ -13033,4 +13034,132 @@ p {
   .profile-address-street {
     grid-column: span 1;
   }
+}
+
+/* Buscador multi-seleção de especialidades (Admin) */
+.esp-search-picker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 380px;
+}
+
+.esp-selected-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.esp-selected-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #ffedd5;
+  border: 1px solid #fdba74;
+  color: #9a3412;
+  font-size: 12.5px;
+  font-weight: 750;
+}
+
+.esp-selected-tag button {
+  border: none;
+  background: transparent;
+  color: #c2410c;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.esp-selected-tag button:hover {
+  color: #7c2d12;
+}
+
+.esp-search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.esp-search-icon {
+  position: absolute;
+  left: 11px;
+  color: #94a3b8;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.esp-search-input {
+  width: 100%;
+  padding-left: 32px !important;
+  padding-right: 32px !important;
+}
+
+.esp-search-clear {
+  position: absolute;
+  right: 8px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+
+.esp-search-clear:hover {
+  color: #334155;
+}
+
+.esp-search-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: 220px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #e5cdb9;
+  border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+  padding: 4px;
+}
+
+.esp-search-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 11px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.esp-search-option:hover {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.esp-search-option-add {
+  font-size: 11.5px;
+  font-weight: 750;
+  color: #ea580c;
+}
+
+.esp-search-empty {
+  padding: 12px;
+  text-align: center;
+  color: #64748b;
+  font-size: 12.5px;
 }
