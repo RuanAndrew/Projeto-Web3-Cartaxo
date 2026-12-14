@@ -480,3 +480,113 @@ async def test_consulta_em_andamento_bloqueia_novo_agendamento(
         headers={"Authorization": f"Bearer {token_atendente}"},
     )
     assert resp_conflito.status_code == 409
+
+async def test_health_e_raiz(client: AsyncClient):
+    res_raiz = await client.get("/")
+    assert res_raiz.status_code == 200
+
+    res_health = await client.get("/health")
+    assert res_health.status_code == 200
+    assert res_health.json() == {"status": "ok"}
+
+
+async def test_marcar_aguardando_e_concluir_fluxo(client: AsyncClient):
+    paciente_id = uuid.uuid4()
+    prof_id = uuid.uuid4()
+    headers_prof = {"Authorization": f"Bearer {gerar_token('PROFISSIONAL', user_id=prof_id)}"}
+    headers_pac = {"Authorization": f"Bearer {gerar_token('PACIENTE', user_id=paciente_id)}"}
+    data_futura = (datetime.now(timezone.utc) + timedelta(hours=6)).isoformat()
+
+    criado = await client.post(
+        "/agendamentos",
+        json={
+            "paciente_id": str(paciente_id),
+            "profissional_id": str(prof_id),
+            "data_hora": data_futura,
+            "duracao_minutos": 30,
+            "modalidade": "presencial",
+        },
+        headers=headers_prof,
+    )
+    assert criado.status_code == 201
+    ag_id = criado.json()["id"]
+
+    proibido = await client.patch(f"/agendamentos/{ag_id}/aguardando", headers=headers_pac)
+    assert proibido.status_code == 403
+
+    aguardando = await client.patch(f"/agendamentos/{ag_id}/aguardando", headers=headers_prof)
+    assert aguardando.status_code == 200
+    assert aguardando.json()["status"] == "aguardando"
+
+    concluido = await client.patch(f"/agendamentos/{ag_id}/concluir", headers=headers_prof)
+    assert concluido.status_code == 200
+    assert concluido.json()["status"] == "concluido"
+
+
+async def test_remarcar_agendamento_cria_novo_e_marca_anterior(client: AsyncClient):
+    prof_id = uuid.uuid4()
+    headers_prof = {"Authorization": f"Bearer {gerar_token('PROFISSIONAL', user_id=prof_id)}"}
+    data_futura = (datetime.now(timezone.utc) + timedelta(hours=8)).isoformat()
+
+    criado = await client.post(
+        "/agendamentos",
+        json={
+            "paciente_id": str(uuid.uuid4()),
+            "profissional_id": str(prof_id),
+            "data_hora": data_futura,
+            "duracao_minutos": 30,
+            "modalidade": "teleconsulta",
+        },
+        headers=headers_prof,
+    )
+    assert criado.status_code == 201
+    antigo = criado.json()
+
+    nova_data = (datetime.now(timezone.utc) + timedelta(hours=12)).isoformat()
+    remarcado = await client.patch(
+        f"/agendamentos/{antigo['id']}/remarcar",
+        json={"data_hora": nova_data, "duracao_minutos": 45},
+        headers=headers_prof,
+    )
+    assert remarcado.status_code == 200
+    novo = remarcado.json()
+    assert novo["id"] != antigo["id"]
+    assert novo["status"] == "agendado"
+    assert novo["duracao_minutos"] == 45
+    assert novo["modalidade"] == "teleconsulta"
+    assert novo["link_teleconsulta"]
+
+    detalhe_antigo = await client.get(f"/agendamentos/{antigo['id']}", headers=headers_prof)
+    assert detalhe_antigo.status_code == 200
+    assert detalhe_antigo.json()["status"] == "remarcado"
+
+
+async def test_ocupados_com_filtro_data_e_404_inexistente(client: AsyncClient):
+    prof_id = uuid.uuid4()
+    headers_atend = {"Authorization": f"Bearer {gerar_token('ATENDENTE')}"}
+    data_alvo = datetime.now(timezone.utc) + timedelta(days=2, hours=3)
+
+    criado = await client.post(
+        "/agendamentos",
+        json={
+            "paciente_id": str(uuid.uuid4()),
+            "profissional_id": str(prof_id),
+            "data_hora": data_alvo.isoformat(),
+            "duracao_minutos": 30,
+            "modalidade": "presencial",
+        },
+        headers=headers_atend,
+    )
+    assert criado.status_code == 201
+
+    dia_str = data_alvo.date().isoformat()
+    ocupados = await client.get(
+        f"/agendamentos/profissionais/{prof_id}/ocupados",
+        params={"data": dia_str},
+        headers=headers_atend,
+    )
+    assert ocupados.status_code == 200
+    assert len(ocupados.json()) >= 1
+
+    inexistente = await client.get(f"/agendamentos/{uuid.uuid4()}", headers=headers_atend)
+    assert inexistente.status_code == 404

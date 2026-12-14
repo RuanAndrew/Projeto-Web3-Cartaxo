@@ -1,12 +1,12 @@
 # Microsserviço de Agendamentos (`agendamento-service`)
 
-Responsável pelo gerenciamento de agendamentos presenciais e teleconsultas, prevenção de conflitos de horário (lock transacional), controle de status (`agendado`, `aguardando`, `concluido`, `cancelado`, `nao_compareceu`), vínculo de salas virtuais de teleconsulta e trilha de auditoria.
+Responsável pelo gerenciamento de agendamentos presenciais e teleconsultas, prevenção de conflitos de horário com lock transacional (`pg_advisory_xact_lock`), controle de status (`agendado`, `aguardando`, `em_andamento`, `concluido`, `cancelado`, `nao_compareceu`, `remarcado`), geração/vínculo de salas virtuais de teleconsulta, cancelamento automático de pendências de datas passadas e trilha de auditoria.
 
 ## Tecnologias
-* **FastAPI** + **Uvicorn** (Python 3.11)
-* **SQLAlchemy 2.0 (Async)** + **AsyncPG** + **PostgreSQL 15**
-* **Alembic** para versionamento de schema (`UUID v4`)
-* **Pytest** + **HTTPX** para testes automatizados
+- **FastAPI** + **Uvicorn** (Python 3.11)
+- **SQLAlchemy 2.0 (Async)** + **AsyncPG** + **PostgreSQL 15**
+- **Alembic** para versionamento de schema (`UUID v4`)
+- **Pytest** + **HTTPX** para testes automatizados
 
 ## Variáveis de Ambiente
 | Variável | Descrição | Valor Padrão |
@@ -28,18 +28,22 @@ docker compose exec agendamento-service pytest -v
 ```
 
 ## Principais Endpoints
-* `GET /health` — Verificação de saúde do serviço
-* `POST /agendamentos` — Cria agendamento presencial ou teleconsulta (`HTTP 201`)
-* `GET /agendamentos` — Lista agendamentos filtrados pelo perfil autenticado (`PACIENTE`, `PROFISSIONAL`, `ADMIN`/`ATENDENTE`)
-* `PATCH /agendamentos/{id}/remarcar` — Remarca data/hora com verificação de conflito
-* `PATCH /agendamentos/{id}/teleconsulta` — Registra ou atualiza o link da sala virtual (Google Meet)
-* `PATCH /agendamentos/{id}/aguardando` — Marca paciente em espera
-* `PATCH /agendamentos/{id}/concluir` — Marca consulta como concluída
-* `PATCH /agendamentos/{id}/nao-compareceu` — Registra ausência do paciente
-* `PATCH /agendamentos/{id}/cancelar` — Cancela o agendamento
-* `PATCH /agendamentos/{id}/reativar` — Reativa/reabre agendamento cancelado, concluído ou com ausência (equipe clínica)
-* `DELETE /agendamentos/{id}` — Exclui o agendamento permanentemente (equipe clínica)
+- `GET /` — Status básico do microsserviço
+- `GET /health` — Verificação de saúde do serviço
+- `POST /agendamentos` — Cria agendamento presencial ou teleconsulta (`HTTP 201`), gerando sala Jitsi Meet automaticamente quando `modalidade="teleconsulta"` e nenhum link é enviado
+- `GET /agendamentos` — Lista agendamentos filtrados pelo perfil autenticado (`PACIENTE`, `PROFISSIONAL`, `ADMIN`/`ATENDENTE`) e cancela automaticamente pendências de datas anteriores
+- `GET /agendamentos/profissionais/{profissional_id}/ocupados` — Lista horários ocupados de um profissional (com filtro opcional `data=YYYY-MM-DD`)
+- `GET /agendamentos/{agendamento_id}` — Busca um agendamento específico respeitando as regras de acesso
+- `PATCH /agendamentos/{agendamento_id}/remarcar` — Marca o agendamento atual como `remarcado` e cria um novo agendamento com verificação de conflito
+- `PATCH /agendamentos/{agendamento_id}/teleconsulta` — Registra ou atualiza o link da sala virtual de teleconsulta
+- `PATCH /agendamentos/{agendamento_id}/aguardando` — Marca paciente em espera
+- `PATCH /agendamentos/{agendamento_id}/concluir` — Marca consulta como concluída (`PROFISSIONAL` ou `ADMIN`)
+- `PATCH /agendamentos/{agendamento_id}/nao-compareceu` — Registra ausência do paciente
+- `PATCH /agendamentos/{agendamento_id}/cancelar` — Cancela o agendamento
+- `PATCH /agendamentos/{agendamento_id}/reativar` — Reativa/reabre agendamento para `agendado` (equipe clínica, bloqueado para datas passadas)
+- `DELETE /agendamentos/{agendamento_id}` — Exclui o agendamento permanentemente (`HTTP 204`, bloqueado para pacientes e datas passadas)
 
 ## Telas do Frontend Integradas
-* `frontend/src/pages/Agenda.jsx` — Gestão de agenda clínica (profissionais e atendentes), teleconsultas, conclusão, ausência (`nao_compareceu`) e cancelamento.
-* `frontend/src/pages/Portal.jsx` — Área do paciente com visualização de consultas, acesso à sala de teleconsulta, agendamento, remarcação e cancelamento.
+- `frontend/src/pages/Agenda.jsx` — Gestão de agenda clínica (profissionais e atendentes), consulta de horários ocupados, teleconsultas, conclusão, ausência (`nao_compareceu`), cancelamento e reabertura.
+- `frontend/src/pages/Portal.jsx` — Área do paciente com visualização de consultas, acesso à sala de teleconsulta, agendamento, remarcação e cancelamento.
+- `frontend/src/pages/Prontuario.jsx` — Consulta de atendimentos do paciente e conclusão de atendimento em andamento.
