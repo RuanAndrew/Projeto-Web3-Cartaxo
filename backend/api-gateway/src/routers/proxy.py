@@ -69,7 +69,11 @@ async def encaminhar(prefixo: str, request: Request, caminho: str = ""):
     if request.url.query:
         url += "?" + request.url.query
 
-    id_requisicao = request.headers.get("x-request-id") or uuid.uuid4().hex
+    id_requisicao = (
+        getattr(request.state, "request_id", None)
+        or request.headers.get("x-request-id")
+        or uuid.uuid4().hex
+    )
     cabecalhos = {
         k: v for k, v in request.headers.items()
         if k.lower() not in HOP_BY_HOP and k.lower() != "host"

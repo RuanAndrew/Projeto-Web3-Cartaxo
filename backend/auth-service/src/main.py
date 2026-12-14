@@ -10,6 +10,7 @@ from src.api.routers import auth
 from src.infrastructure.cache import redis_client
 from src.infrastructure.database import SessionLocal, engine
 from src.infrastructure.seeds import seed_admin, seed_usuarios_genericos
+from src.observabilidade import configurar_observabilidade
 
 
 @asynccontextmanager
@@ -39,6 +40,8 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+configurar_observabilidade(app, "auth-service")
 
 app.add_middleware(
     CORSMiddleware,

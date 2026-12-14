@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.security import UsuarioAutenticado, get_current_user
 from src.infrastructure.database.connection import get_db
 from src.models import AgendamentoDB
+from src.observabilidade import configurar_observabilidade
 
 logging.basicConfig(
     level=logging.INFO,
@@ -40,6 +41,8 @@ app = FastAPI(
     description="API para gerenciar os agendamentos presenciais e teleconsultas da clínica.",
     version="0.4.0",
 )
+
+configurar_observabilidade(app, "agendamento-service")
 
 
 def _registrar_auditoria(

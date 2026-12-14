@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from src.api.routers import disponibilidades, especialidades, profissionais
 from src.domain import models  # noqa: F401  (registra os modelos no metadata)
 from src.infrastructure.database import Base, engine, get_db
+from src.observabilidade import configurar_observabilidade
 
 
 @asynccontextmanager
@@ -33,6 +34,8 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+configurar_observabilidade(app, "ms-profissionais")
 
 app.add_middleware(
     CORSMiddleware,

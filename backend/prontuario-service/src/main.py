@@ -10,6 +10,7 @@ from src.core.security import UsuarioAutenticado, exigir_perfil, get_current_use
 from src.infrastructure import pacientes_client
 from src.infrastructure.database import get_db
 from src.models import Prontuario, ProntuarioVersao
+from src.observabilidade import configurar_observabilidade
 from src.schemas import (
     CAMPOS_CLINICOS,
     ProntuarioCreate,
@@ -28,6 +29,8 @@ app = FastAPI(
     ),
     version="2.0.0",
 )
+
+configurar_observabilidade(app, "prontuario-service")
 
 # Perfis com acesso ao conteudo clinico: PROFISSIONAL (le e grava) e
 # PACIENTE (le apenas o proprio). ATENDENTE e ADMIN nao acessam.

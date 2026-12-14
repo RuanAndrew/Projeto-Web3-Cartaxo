@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.routers import documentos
 from src.infrastructure import storage
+from src.observabilidade import configurar_observabilidade
 
 
 @asynccontextmanager
@@ -22,6 +23,8 @@ app = FastAPI(
     description="Receitas, exames, laudos e anexos dos atendimentos.",
     lifespan=lifespan,
 )
+
+configurar_observabilidade(app, "documentos-service")
 
 app.add_middleware(
     CORSMiddleware,

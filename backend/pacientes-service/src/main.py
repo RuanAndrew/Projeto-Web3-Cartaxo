@@ -12,7 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 logging.basicConfig(level=logging.INFO)
+from .observabilidade import configurar_observabilidade
+
 app = FastAPI(title="Microsserviço de Pacientes", version="1.0.0")
+configurar_observabilidade(app, "pacientes-service")
 
 @app.get("/health")
 async def health(): return {"status": "ok", "servico": "pacientes"}

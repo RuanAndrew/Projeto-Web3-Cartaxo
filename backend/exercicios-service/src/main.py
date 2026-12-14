@@ -13,6 +13,7 @@ from src.core.security import UsuarioAutenticado, exigir_perfil
 from src.infrastructure import pacientes_client
 from src.infrastructure.database import get_db
 from src.models import Exercicio, Prescricao, RegistroRealizacao
+from src.observabilidade import configurar_observabilidade
 from src.schemas import (
     ExercicioCreate,
     ExercicioOut,
@@ -33,6 +34,8 @@ app = FastAPI(
     ),
     version="2.0.0",
 )
+
+configurar_observabilidade(app, "exercicios-service")
 
 # PROFISSIONAL: cataloga, prescreve e acompanha.  PACIENTE: le as proprias
 # prescricoes e registra a realizacao.  ATENDENTE e ADMIN nao acessam

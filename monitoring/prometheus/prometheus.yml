@@ -1,0 +1,48 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "api-gateway"
+    static_configs:
+      - targets: ["api-gateway:8000"]
+
+  - job_name: "auth-service"
+    static_configs:
+      - targets: ["auth-service:8000"]
+
+  - job_name: "agendamento-service"
+    static_configs:
+      - targets: ["agendamento-service:8000"]
+
+  - job_name: "pacientes-service"
+    static_configs:
+      - targets: ["pacientes-service:8000"]
+
+  - job_name: "prontuario-service"
+    static_configs:
+      - targets: ["prontuario-service:8000"]
+
+  - job_name: "documentos-service"
+    static_configs:
+      - targets: ["documentos-service:8000"]
+
+  - job_name: "exercicios-service"
+    static_configs:
+      - targets: ["exercicios-service:8000"]
+
+  - job_name: "ms-profissionais"
+    static_configs:
+      - targets: ["ms-profissionais:8000"]
+
+  - job_name: "clinico-service"
+    static_configs:
+      - targets: ["clinico-service:8000"]
+
+  - job_name: "notificacao-service"
+    static_configs:
+      - targets: ["notificacao-service:8000"]

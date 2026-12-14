@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.core.config import settings
+from src.observabilidade import configurar_observabilidade
 from src.routers import proxy
 
 
@@ -23,6 +24,8 @@ app = FastAPI(
     description="Ponto único de entrada: valida o JWT e encaminha para os microsserviços.",
     lifespan=lifespan,
 )
+
+configurar_observabilidade(app, "api-gateway")
 
 app.add_middleware(
     CORSMiddleware,
