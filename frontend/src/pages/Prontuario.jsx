@@ -79,6 +79,24 @@ const ANAMNESE_FIELDS = [
   { key: "restricoes", label: "Restrições e cuidados", placeholder: "Restrições ou cuidados especiais" },
 ];
 
+function normalizarBusca(texto = "") {
+  return String(texto || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function extrairChaveDataLocal(valor) {
+  if (!valor) return "";
+  const dt = new Date(valor);
+  if (Number.isNaN(dt.getTime())) return "";
+  const ano = dt.getFullYear();
+  const mes = String(dt.getMonth() + 1).padStart(2, "0");
+  const dia = String(dt.getDate()).padStart(2, "0");
+  return `${ano}-${mes}-${dia}`;
+}
+
 function comporEvolucaoConsulta(avaliacao, observacoes) {
   const blocos = [];
   if (avaliacao && avaliacao.trim()) {
@@ -533,6 +551,132 @@ async function fetchComSessao(url, options = {}) {
   return response;
 }
 
+function CardListaHover({
+  children,
+  destaqueAtivo = false,
+  estiloExtra = {},
+  as = "div",
+}) {
+  const [hovered, setHovered] = useState(false);
+  const Tag = as;
+
+  const ativo = hovered || destaqueAtivo;
+
+  return (
+    <Tag
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        border: ativo
+          ? "1px solid var(--border-strong, #93c5fd)"
+          : "1px solid var(--border-color, #e2e8f0)",
+        borderLeft: ativo
+          ? "4px solid var(--primary, #2563eb)"
+          : "1px solid var(--border-color, #e2e8f0)",
+        borderRadius: "12px",
+        background: hovered
+          ? "var(--surface-hover, #f8fafc)"
+          : destaqueAtivo
+            ? "var(--surface-elevated, #f8fafc)"
+            : "var(--surface-card, #ffffff)",
+        boxShadow: hovered
+          ? "0 8px 20px -6px rgba(37, 99, 235, 0.14), 0 2px 6px -1px rgba(15, 23, 42, 0.06)"
+          : "0 1px 2px rgba(15, 23, 42, 0.03)",
+        transform: hovered ? "translateY(-1px)" : "none",
+        transition:
+          "box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
+        ...estiloExtra,
+      }}
+    >
+      {children}
+    </Tag>
+  );
+}
+
+function PaginacaoLista({
+  totalItems,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+  itemLabel = "item(ns)",
+}) {
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const endIndex = Math.min(currentPage * pageSize, totalItems);
+
+  return (
+    <footer className="records-pagination-footer">
+      <div className="records-pagination-summary">
+        <span>
+          Exibindo{" "}
+          <strong>
+            {startIndex}–{endIndex}
+          </strong>{" "}
+          de <strong>{totalItems}</strong> {itemLabel}
+        </span>
+
+        <label className="records-pagesize-label">
+          <span>Exibir:</span>
+          <select
+            value={pageSize}
+            onChange={(e) => onPageSizeChange(Number(e.target.value))}
+            aria-label={`Quantidade de ${itemLabel} por página`}
+          >
+            <option value={5}>5 por página</option>
+            <option value={10}>10 por página</option>
+            <option value={20}>20 por página</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="records-pagination-controls">
+        <button
+          type="button"
+          className="btn btn-sm btn-secondary"
+          disabled={currentPage <= 1}
+          onClick={() => onPageChange(1)}
+          title="Primeira página"
+        >
+          «
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm btn-secondary"
+          disabled={currentPage <= 1}
+          onClick={() => onPageChange(Math.max(1, currentPage - 1))}
+        >
+          ← Anterior
+        </button>
+
+        <span className="patient-page-indicator">
+          Página <strong>{currentPage}</strong> de{" "}
+          <strong>{totalPages}</strong>
+        </span>
+
+        <button
+          type="button"
+          className="btn btn-sm btn-secondary"
+          disabled={currentPage >= totalPages}
+          onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
+        >
+          Próxima →
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm btn-secondary"
+          disabled={currentPage >= totalPages}
+          onClick={() => onPageChange(totalPages)}
+          title="Última página"
+        >
+          »
+        </button>
+      </div>
+    </footer>
+  );
+}
+
 export default function Prontuario() {
   const { id } = useParams();
   const location = useLocation();
@@ -555,12 +699,45 @@ export default function Prontuario() {
   const [consultaSaving, setConsultaSaving] = useState(false);
   const [historicoVersoes, setHistoricoVersoes] = useState([]);
 
+  // Busca e paginação — Histórico de consultas
+  const [historicoBusca, setHistoricoBusca] = useState("");
+  const [historicoDataFiltro, setHistoricoDataFiltro] = useState("");
+  const [historicoPage, setHistoricoPage] = useState(1);
+  const [historicoPageSize, setHistoricoPageSize] = useState(5);
+  const [consultasExpandidas, setConsultasExpandidas] = useState({});
+
+  // Busca e paginação — Prescrições
+  const [prescricoesBusca, setPrescricoesBusca] = useState("");
+  const [prescricoesPage, setPrescricoesPage] = useState(1);
+  const [prescricoesPageSize, setPrescricoesPageSize] = useState(5);
+
+  // Busca e paginação — Documentos
+  const [documentosBusca, setDocumentosBusca] = useState("");
+  const [documentosPage, setDocumentosPage] = useState(1);
+  const [documentosPageSize, setDocumentosPageSize] = useState(5);
+
   const notasStorageKey = `pep_notas_${id || "default"}`;
   const prescricoesStorageKey = `pep_prescricoes_${id || "default"}`;
 
   const [pacienteNotas, setPacienteNotas] = useState(() => lerNotasSessao(id));
   const [editandoNotas, setEditandoNotas] = useState(false);
   const [rascunhoNotas, setRascunhoNotas] = useState({ ...NOTAS_VAZIAS });
+
+  function alternarConsultaExpandida(chaveItem) {
+    setConsultasExpandidas((atual) => ({
+      ...atual,
+      [chaveItem]: !atual[chaveItem],
+    }));
+  }
+
+  function definirTodasConsultasExpandidas(expandir) {
+    const proximo = {};
+    for (const item of historicoVersoes) {
+      const k = String(item.id || item.numero || "");
+      if (k) proximo[k] = expandir;
+    }
+    setConsultasExpandidas(proximo);
+  }
 
   function sincronizarNotasComConsulta(registro) {
     const extraidas = extrairNotasDeConsulta(registro);
@@ -645,6 +822,18 @@ export default function Prontuario() {
   const age = calcularIdade(patient.data_nascimento);
 
   useEffect(() => {
+    setHistoricoPage(1);
+  }, [historicoBusca, historicoDataFiltro, historicoPageSize]);
+
+  useEffect(() => {
+    setPrescricoesPage(1);
+  }, [prescricoesBusca, prescricoesPageSize]);
+
+  useEffect(() => {
+    setDocumentosPage(1);
+  }, [documentosBusca, documentosPageSize]);
+
+  useEffect(() => {
     const direto = extrairDocumentoRegistro(professional);
     if (direto) {
       setRegistroProfApi(direto);
@@ -722,6 +911,14 @@ export default function Prontuario() {
     setDocumentForm({ tipo: "exame", titulo: "", descricao: "" });
     setPacienteNotas(lerNotasSessao(id));
     setEditandoNotas(false);
+    setHistoricoBusca("");
+    setHistoricoDataFiltro("");
+    setHistoricoPage(1);
+    setConsultasExpandidas({});
+    setPrescricoesBusca("");
+    setPrescricoesPage(1);
+    setDocumentosBusca("");
+    setDocumentosPage(1);
   }, [id, statePatient, stateAppointmentId]);
 
   useEffect(() => {
@@ -888,7 +1085,6 @@ export default function Prontuario() {
 
     async function carregarHistoricoVersoes() {
       if (!recordId || !isRealPatient) {
-        setHistoricoVersoes([]);
         return;
       }
       setHistoricoLoading(true);
@@ -899,13 +1095,25 @@ export default function Prontuario() {
         const lista = await res.json();
         if (active) {
           const revertida = Array.isArray(lista) ? [...lista].reverse() : [];
-          setHistoricoVersoes(revertida);
+          setHistoricoVersoes((atual) => {
+            if (revertida.length > 0) return revertida;
+            return atual;
+          });
           if (revertida[0]) {
             sincronizarNotasComConsulta(revertida[0]);
           }
         }
       } catch (err) {
-        if (active) setHistoricoError(err.message || "Não foi possível carregar o histórico.");
+        const msg = err.message || "Não foi possível carregar o histórico.";
+        if (active) {
+          const ehNaoEncontrado = msg.toLowerCase().includes("não encontrado");
+          setHistoricoVersoes((atual) => {
+            if (!ehNaoEncontrado || atual.length === 0) {
+              setHistoricoError(msg);
+            }
+            return atual;
+          });
+        }
       } finally {
         if (active) setHistoricoLoading(false);
       }
@@ -1028,8 +1236,14 @@ export default function Prontuario() {
       const data = await response.json();
       const currentVersionData = data?.versao_atual || data;
       const nextContent = normalizarConteudo(currentVersionData);
-      const nextRecordId = data?.id || recordId;
+      const nextRecordId =
+        data?.id ||
+        data?.prontuario_id ||
+        data?.prontuario?.id ||
+        currentVersionData?.prontuario_id ||
+        recordId;
       setRecordId(nextRecordId);
+      setHistoricoError("");
       setVersionNumber(currentVersionData?.numero || (creating ? 1 : (Number(currentVersionData?.numero) || 1)));
       setContent(nextContent);
       setSavedContent(nextContent);
@@ -1084,7 +1298,8 @@ export default function Prontuario() {
         data?.prontuario?.id ||
         atual?.prontuario_id ||
         recordId;
-      setRecordId(novoId);
+      if (novoId) setRecordId(novoId);
+      setHistoricoError("");
       const num = atual?.numero || (creating ? 1 : Date.now());
       setVersionNumber(num);
       setContent(normalizado);
@@ -1115,7 +1330,7 @@ export default function Prontuario() {
     }
   }
 
-  function handleCancelarConsulta() {
+  function handleLimparConsulta() {
     setConsultaForm(CONSULTA_FORM_VAZIO);
     showToast("Campos da consulta limpos.");
   }
@@ -1461,6 +1676,72 @@ export default function Prontuario() {
     [documents]
   );
 
+  // Filtragem e paginação — Histórico de consultas
+  const historicoFiltrado = useMemo(() => {
+    const termo = normalizarBusca(historicoBusca);
+    return historicoVersoes.filter((item) => {
+      if (historicoDataFiltro) {
+        const chaveItem = extrairChaveDataLocal(item.criado_em);
+        if (chaveItem !== historicoDataFiltro) return false;
+      }
+      if (!termo) return true;
+      const dataFmt = item.criado_em
+        ? new Date(item.criado_em).toLocaleString("pt-BR")
+        : "";
+      const texto = normalizarBusca(
+        `${dataFmt} ${item.anamnese || ""} ${item.evolucao || ""} ${item.diagnostico || ""} ${item.conduta || ""}`
+      );
+      return texto.includes(termo);
+    });
+  }, [historicoVersoes, historicoBusca, historicoDataFiltro]);
+
+  const historicoPaginado = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(historicoFiltrado.length / historicoPageSize));
+    const currentPage = Math.min(historicoPage, totalPages);
+    const start = (currentPage - 1) * historicoPageSize;
+    return historicoFiltrado.slice(start, start + historicoPageSize);
+  }, [historicoFiltrado, historicoPage, historicoPageSize]);
+
+  // Filtragem e paginação — Prescrições
+  const prescricoesFiltradas = useMemo(() => {
+    const termo = normalizarBusca(prescricoesBusca);
+    if (!termo) return prescriptions;
+    return prescriptions.filter((item) => {
+      const dataFmt = item.criadoEm ? formatarDataHora(item.criadoEm) : "";
+      const texto = normalizarBusca(
+        `${item.medicamento || ""} ${item.dose || ""} ${item.frequencia || ""} ${item.prescritor || ""} ${item.status || ""} ${dataFmt} ${item.anexo?.nome_arquivo || ""}`
+      );
+      return texto.includes(termo);
+    });
+  }, [prescriptions, prescricoesBusca]);
+
+  const prescricoesPaginadas = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(prescricoesFiltradas.length / prescricoesPageSize));
+    const currentPage = Math.min(prescricoesPage, totalPages);
+    const start = (currentPage - 1) * prescricoesPageSize;
+    return prescricoesFiltradas.slice(start, start + prescricoesPageSize);
+  }, [prescricoesFiltradas, prescricoesPage, prescricoesPageSize]);
+
+  // Filtragem e paginação — Documentos
+  const documentosFiltrados = useMemo(() => {
+    const termo = normalizarBusca(documentosBusca);
+    if (!termo) return documents;
+    return documents.filter((doc) => {
+      const dataFmt = doc.criado_em ? formatarDataHora(doc.criado_em) : "";
+      const texto = normalizarBusca(
+        `${doc.titulo || ""} ${doc.tipo || ""} ${doc.nome_arquivo || ""} ${doc.descricao || ""} ${doc.status || ""} ${dataFmt}`
+      );
+      return texto.includes(termo);
+    });
+  }, [documents, documentosBusca]);
+
+  const documentosPaginados = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(documentosFiltrados.length / documentosPageSize));
+    const currentPage = Math.min(documentosPage, totalPages);
+    const start = (currentPage - 1) * documentosPageSize;
+    return documentosFiltrados.slice(start, start + documentosPageSize);
+  }, [documentosFiltrados, documentosPage, documentosPageSize]);
+
   return (
     <div className="page-stack pep-page">
       <header className="record-page-heading">
@@ -1660,9 +1941,9 @@ export default function Prontuario() {
                 description="Dados da ficha, alergias, condições crônicas, medicamentos e cuidados"
                 action={
                   !editandoNotas ? (
-                    <button type="button" className="pep-text-button" onClick={abrirEdicaoNotas}>
+                    <Btn variant="outline" size="sm" onClick={abrirEdicaoNotas}>
                       Editar
-                    </button>
+                    </Btn>
                   ) : null
                 }
               >
@@ -1699,10 +1980,15 @@ export default function Prontuario() {
                     <div className="pep-form-actions pep-form-field-wide">
                       <span />
                       <div className="pep-row-actions">
-                        <button type="button" className="pep-text-button" onClick={() => setEditandoNotas(false)}>
+                        <Btn
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setEditandoNotas(false)}
+                        >
                           Cancelar
-                        </button>
-                        <Btn type="submit">Salvar informações</Btn>
+                        </Btn>
+                        <Btn type="submit" size="sm">Salvar informações</Btn>
                       </div>
                     </div>
                   </form>
@@ -1779,9 +2065,14 @@ export default function Prontuario() {
                 <div className="pep-form-actions pep-form-field-wide">
                   <span>Profissional: {professionalName}</span>
                   <div className="pep-row-actions">
-                    <button type="button" className="pep-text-button" onClick={handleCancelarConsulta} disabled={consultaSaving}>
-                      Cancelar
-                    </button>
+                    <Btn
+                      type="button"
+                      variant="secondary"
+                      onClick={handleLimparConsulta}
+                      disabled={consultaSaving}
+                    >
+                      Limpar
+                    </Btn>
                     <Btn type="submit" disabled={consultaSaving || !isRealPatient}>
                       {consultaSaving ? "Registrando..." : "Registrar"}
                     </Btn>
@@ -1803,34 +2094,295 @@ export default function Prontuario() {
             <Card
               title="Histórico de consultas"
               description="Registros realizados com data, hora e campos preenchidos."
+              action={
+                <span className="records-count-badge">
+                  {historicoFiltrado.length} registro(s)
+                </span>
+              }
             >
-              {historicoLoading ? (
-                <div className="pep-empty-state"><strong>Carregando histórico...</strong></div>
-              ) : historicoVersoes.length ? (
-                <div className="pep-medication-list">
-                  {historicoVersoes.map((item) => {
-                    const { avaliacao, observacoes } = extrairAvaliacaoEObservacoes(item.evolucao);
-                    return (
-                      <div className="pep-medication-row" key={item.id || item.numero}>
-                        <div className="pep-medication-copy">
-                          <strong>
-                            {item.criado_em ? new Date(item.criado_em).toLocaleString("pt-BR") : "Data não informada"}
-                          </strong>
-                          {item.anamnese && <p><small><strong>Anamnese:</strong> {item.anamnese}</small></p>}
-                          {avaliacao && <p><small><strong>Avaliação:</strong> {avaliacao}</small></p>}
-                          {observacoes && <p><small><strong>Observações adicionais:</strong> {observacoes}</small></p>}
-                          {item.diagnostico && <p><small><strong>Diagnóstico:</strong> {item.diagnostico}</small></p>}
-                          {item.conduta && <p><small><strong>Conduta:</strong> {item.conduta}</small></p>}
-                        </div>
-                      </div>
-                    );
-                  })}
+              {historicoVersoes.length > 0 && (
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "12px",
+                    marginBottom: "16px",
+                    alignItems: "center",
+                  }}
+                >
+                  <label
+                    className="search-field records-main-search"
+                    style={{ flex: "1 1 280px" }}
+                  >
+                    <span className="search-symbol" aria-hidden="true">
+                      ⌕
+                    </span>
+                    <input
+                      type="search"
+                      aria-label="Pesquisar no histórico de consultas"
+                      placeholder="Pesquisar por anamnese, avaliação, diagnóstico, conduta ou data..."
+                      value={historicoBusca}
+                      onChange={(e) => setHistoricoBusca(e.target.value)}
+                    />
+                    {historicoBusca && (
+                      <button
+                        type="button"
+                        className="records-search-clear-btn"
+                        onClick={() => setHistoricoBusca("")}
+                        aria-label="Limpar busca"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </label>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <input
+                      type="date"
+                      className="form-input"
+                      aria-label="Filtrar consultas por data"
+                      value={historicoDataFiltro}
+                      onChange={(e) => setHistoricoDataFiltro(e.target.value)}
+                    />
+                    {(historicoBusca || historicoDataFiltro) && (
+                      <Btn
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setHistoricoBusca("");
+                          setHistoricoDataFiltro("");
+                        }}
+                      >
+                        Limpar
+                      </Btn>
+                    )}
+                  </div>
                 </div>
-              ) : (
+              )}
+
+              {historicoLoading && historicoVersoes.length === 0 ? (
+                <div className="pep-empty-state"><strong>Carregando histórico...</strong></div>
+              ) : historicoVersoes.length === 0 ? (
                 <div className="pep-empty-state">
                   <strong>Nenhuma consulta registrada ainda</strong>
                   <p>Use a aba "Registrar consulta" para criar o primeiro registro.</p>
                 </div>
+              ) : historicoFiltrado.length === 0 ? (
+                <div className="pep-empty-state">
+                  <strong>Nenhuma consulta encontrada</strong>
+                  <p>Nenhuma consulta corresponde aos filtros informados.</p>
+                  <Btn
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setHistoricoBusca("");
+                      setHistoricoDataFiltro("");
+                    }}
+                  >
+                    Limpar filtros
+                  </Btn>
+                </div>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "flex-end",
+                      gap: "8px",
+                      marginBottom: "12px",
+                    }}
+                  >
+                    <Btn
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => definirTodasConsultasExpandidas(true)}
+                    >
+                      Expandir todas
+                    </Btn>
+                    <Btn
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => definirTodasConsultasExpandidas(false)}
+                    >
+                      Recolher todas
+                    </Btn>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "12px",
+                    }}
+                  >
+                    {historicoPaginado.map((item, idx) => {
+                      const chaveItem = String(item.id || item.numero || idx);
+                      const aberta = Boolean(consultasExpandidas[chaveItem]);
+                      const { avaliacao, observacoes } = extrairAvaliacaoEObservacoes(item.evolucao);
+                      const dataTexto = item.criado_em
+                        ? new Date(item.criado_em).toLocaleString("pt-BR")
+                        : "Data não informada";
+                      const resumoDiagnostico = item.diagnostico
+                        ? `Diagnóstico: ${item.diagnostico}`
+                        : item.anamnese
+                          ? `Anamnese: ${item.anamnese}`
+                          : "Consulta registrada";
+
+                      return (
+                        <CardListaHover
+                          key={chaveItem}
+                          as="article"
+                          destaqueAtivo={aberta}
+                          estiloExtra={{ overflow: "hidden" }}
+                        >
+                          <button
+                            type="button"
+                            aria-expanded={aberta}
+                            onClick={() => alternarConsultaExpandida(chaveItem)}
+                            style={{
+                              width: "100%",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "16px",
+                              padding: "16px 20px",
+                              background: "transparent",
+                              border: "none",
+                              cursor: "pointer",
+                              textAlign: "left",
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "4px",
+                                minWidth: 0,
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "10px",
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    fontSize: "1.08rem",
+                                    fontWeight: 700,
+                                    color: "var(--text-primary, #0f172a)",
+                                    letterSpacing: "-0.01em",
+                                  }}
+                                >
+                                  {dataTexto}
+                                </span>
+                                {item.numero && (
+                                  <span className="patient-record-badge">
+                                    Registro #{item.numero}
+                                  </span>
+                                )}
+                              </div>
+
+                              {!aberta && (
+                                <span
+                                  style={{
+                                    fontSize: "0.875rem",
+                                    color: "var(--text-muted, #64748b)",
+                                    whiteSpace: "nowrap",
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                  }}
+                                >
+                                  {resumoDiagnostico}
+                                </span>
+                              )}
+                            </div>
+
+                            <span
+                              style={{
+                                fontSize: "0.85rem",
+                                fontWeight: 600,
+                                color: "var(--primary, #2563eb)",
+                                whiteSpace: "nowrap",
+                                flexShrink: 0,
+                              }}
+                            >
+                              {aberta ? "Ocultar ↑" : "Ver detalhes ↓"}
+                            </span>
+                          </button>
+
+                          {aberta && (
+                            <div
+                              style={{
+                                padding: "0 20px 18px",
+                                borderTop: "1px solid var(--border-color, #e2e8f0)",
+                                paddingTop: "14px",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "10px",
+                              }}
+                            >
+                              {item.anamnese && (
+                                <p style={{ margin: 0, lineHeight: 1.55 }}>
+                                  <strong>Anamnese:</strong> {item.anamnese}
+                                </p>
+                              )}
+                              {avaliacao && (
+                                <p style={{ margin: 0, lineHeight: 1.55 }}>
+                                  <strong>Avaliação:</strong> {avaliacao}
+                                </p>
+                              )}
+                              {observacoes && (
+                                <p style={{ margin: 0, lineHeight: 1.55 }}>
+                                  <strong>Observações adicionais:</strong> {observacoes}
+                                </p>
+                              )}
+                              {item.diagnostico && (
+                                <p style={{ margin: 0, lineHeight: 1.55 }}>
+                                  <strong>Diagnóstico:</strong> {item.diagnostico}
+                                </p>
+                              )}
+                              {item.conduta && (
+                                <p style={{ margin: 0, lineHeight: 1.55 }}>
+                                  <strong>Conduta:</strong> {item.conduta}
+                                </p>
+                              )}
+                              {!item.anamnese &&
+                                !avaliacao &&
+                                !observacoes &&
+                                !item.diagnostico &&
+                                !item.conduta && (
+                                  <p
+                                    style={{
+                                      margin: 0,
+                                      color: "var(--text-muted, #64748b)",
+                                    }}
+                                  >
+                                    Nenhum campo clínico detalhado registrado nesta consulta.
+                                  </p>
+                                )}
+                            </div>
+                          )}
+                        </CardListaHover>
+                      );
+                    })}
+                  </div>
+
+                  <PaginacaoLista
+                    totalItems={historicoFiltrado.length}
+                    page={historicoPage}
+                    pageSize={historicoPageSize}
+                    onPageChange={setHistoricoPage}
+                    onPageSizeChange={setHistoricoPageSize}
+                    itemLabel="consulta(s)"
+                  />
+                </>
               )}
             </Card>
           </div>
@@ -1888,37 +2440,108 @@ export default function Prontuario() {
             <Card
               title="Prescrições de medicamentos"
               description="Medicamentos prescritos para o paciente, com ou sem anexo."
+              action={
+                <span className="records-count-badge">
+                  {prescricoesFiltradas.length} prescrição(ões)
+                </span>
+              }
             >
-              {prescriptions.length ? (
-                <div className="pep-medication-list">
-                  {prescriptions.map((item) => {
-                    const suspenso = item.status === "Suspenso";
-                    const anexoDisponivel =
-                      item.anexo?.id && documentIdsAtuais.has(item.anexo.id);
-                    return (
-                      <div className="pep-medication-row" key={item.id}>
-                        <div className="pep-medication-copy">
-                          <strong>
-                            {item.medicamento}
-                            {item.dose ? ` · ${item.dose}` : ""}
-                          </strong>
-                          <p>
-                            <small>
+              {prescriptions.length > 0 && (
+                <div style={{ marginBottom: "16px" }}>
+                  <label className="search-field records-main-search">
+                    <span className="search-symbol" aria-hidden="true">
+                      ⌕
+                    </span>
+                    <input
+                      type="search"
+                      aria-label="Pesquisar prescrições"
+                      placeholder="Pesquisar por medicamento, dosagem, frequência, status ou prescritor..."
+                      value={prescricoesBusca}
+                      onChange={(e) => setPrescricoesBusca(e.target.value)}
+                    />
+                    {prescricoesBusca && (
+                      <button
+                        type="button"
+                        className="records-search-clear-btn"
+                        onClick={() => setPrescricoesBusca("")}
+                        aria-label="Limpar busca"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </label>
+                </div>
+              )}
+
+              {prescriptions.length === 0 ? (
+                <div className="pep-empty-state">
+                  <strong>Nenhuma prescrição registrada ainda</strong>
+                  <p>Preencha o formulário acima para adicionar medicamentos à lista.</p>
+                </div>
+              ) : prescricoesFiltradas.length === 0 ? (
+                <div className="pep-empty-state">
+                  <strong>Nenhuma prescrição encontrada</strong>
+                  <p>Nenhuma prescrição corresponde ao termo pesquisado.</p>
+                  <Btn
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setPrescricoesBusca("")}
+                  >
+                    Limpar busca
+                  </Btn>
+                </div>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "12px",
+                    }}
+                  >
+                    {prescricoesPaginadas.map((item) => {
+                      const suspenso = item.status === "Suspenso";
+                      const anexoDisponivel =
+                        item.anexo?.id && documentIdsAtuais.has(item.anexo.id);
+                      return (
+                        <CardListaHover
+                          key={item.id}
+                          estiloExtra={{
+                            padding: "16px 20px",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "16px",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "4px",
+                              flex: "1 1 280px",
+                            }}
+                          >
+                            <strong style={{ display: "block" }}>
+                              {item.medicamento}
+                              {item.dose ? ` · ${item.dose}` : ""}
+                            </strong>
+                            <small style={{ display: "block", color: "#475569" }}>
                               <strong>Status:</strong> {suspenso ? "Suspenso" : "Em uso"}
                             </small>
-                          </p>
-                          {item.frequencia && (
-                            <p><small><strong>Frequência:</strong> {item.frequencia}</small></p>
-                          )}
-                          <p>
-                            <small>
+                            {item.frequencia && (
+                              <small style={{ display: "block", color: "#475569" }}>
+                                <strong>Frequência:</strong> {item.frequencia}
+                              </small>
+                            )}
+                            <small style={{ display: "block", color: "#64748b" }}>
                               {item.prescritor ? `Prescritor: ${item.prescritor}` : ""}
                               {item.registroProfissional ? ` · ${item.registroProfissional}` : ""}
                               {item.criadoEm ? ` · ${formatarDataHora(item.criadoEm)}` : ""}
                             </small>
-                          </p>
-                          <p>
-                            <small>
+                            <small style={{ display: "block", color: "#64748b" }}>
                               {anexoDisponivel && item.anexo?.exibirNaLista !== false
                                 ? `Anexo: ${item.anexo.nome_arquivo}`
                                 : item.anexo?.id && item.anexo?.exibirNaLista === false
@@ -1927,35 +2550,71 @@ export default function Prontuario() {
                                     ? `Anexo removido (${item.anexo.nome_arquivo})`
                                     : "Sem anexo"}
                             </small>
-                          </p>
-                        </div>
-                        <div className="pep-row-actions">
-                          {item.anexo?.id && (
-                            <button
-                              type="button"
-                              className="pep-text-button"
-                              onClick={() => abrirDocumento({ id: item.anexo.id })}
-                            >
-                              {item.anexo?.exibirNaLista === false ? "Ver receita" : "Abrir anexo"}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="pep-text-button"
-                            onClick={() => alternarStatusPrescricao(item.id)}
+                          </div>
+                          <div
+                            className="pep-row-actions"
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "6px",
+                              width: "96px",
+                            }}
                           >
-                            {suspenso ? "Reativar" : "Suspender"}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="pep-empty-state">
-                  <strong>Nenhuma prescrição registrada ainda</strong>
-                  <p>Preencha o formulário acima para adicionar medicamentos à lista.</p>
-                </div>
+                            {item.anexo?.id && (
+                              <Btn
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                style={{
+                                  width: "100%",
+                                  height: "30px",
+                                  minHeight: "30px",
+                                  padding: "0 10px",
+                                  fontSize: "0.78rem",
+                                  lineHeight: 1,
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                }}
+                                onClick={() => abrirDocumento({ id: item.anexo.id })}
+                              >
+                                {item.anexo?.exibirNaLista === false ? "Ver receita" : "Abrir anexo"}
+                              </Btn>
+                            )}
+                            <Btn
+                              type="button"
+                              variant={suspenso ? "outline" : "secondary"}
+                              size="sm"
+                              style={{
+                                width: "100%",
+                                height: "30px",
+                                minHeight: "30px",
+                                padding: "0 10px",
+                                fontSize: "0.78rem",
+                                lineHeight: 1,
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                              }}
+                              onClick={() => alternarStatusPrescricao(item.id)}
+                            >
+                              {suspenso ? "Reativar" : "Suspender"}
+                            </Btn>
+                          </div>
+                        </CardListaHover>
+                      );
+                    })}
+                  </div>
+
+                  <PaginacaoLista
+                    totalItems={prescricoesFiltradas.length}
+                    page={prescricoesPage}
+                    pageSize={prescricoesPageSize}
+                    onPageChange={setPrescricoesPage}
+                    onPageSizeChange={setPrescricoesPageSize}
+                    itemLabel="prescrição(ões)"
+                  />
+                </>
               )}
             </Card>
           </div>
@@ -1963,7 +2622,15 @@ export default function Prontuario() {
 
         {activeTab === "documentos" && (
           <div className="pep-tab-content">
-            <Card title="Documentos e anexos" description="Arquivos PDF e imagens vinculados ao paciente">
+            <Card
+              title="Documentos e anexos"
+              description="Arquivos PDF e imagens vinculados ao paciente"
+              action={
+                <span className="records-count-badge">
+                  {documentosFiltrados.length} documento(s)
+                </span>
+              }
+            >
               {isRealPatient && (
                 <form className="pep-document-form" onSubmit={anexarDocumento}>
                   <div className="pep-form-grid">
@@ -2006,34 +2673,37 @@ export default function Prontuario() {
                   </div>
                 </form>
               )}
+
               {documentsError && <div className="record-notice record-notice-error" role="alert">{documentsError}</div>}
-              {documents.length ? (
-                <div className="pep-document-list">
-                  {documents.map((document) => (
-                    <div className="pep-document-row" key={document.id}>
-                      <span className="file-icon">▧</span>
-                      <div>
-                        <strong>{document.titulo}</strong>
-                        <small>{document.tipo} · {formatarDataHora(document.criado_em)} · {document.nome_arquivo}</small>
-                        <small>{document.descricao || document.status || "Documento clínico"}</small>
-                      </div>
-                      <div className="pep-row-actions">
-                        <button type="button" className="pep-text-button" onClick={() => abrirDocumento(document)}>
-                          Abrir
-                        </button>
-                        <button
-                          type="button"
-                          className="pep-text-button"
-                          disabled={deletingDocId === document.id}
-                          onClick={() => removerDocumento(document)}
-                        >
-                          {deletingDocId === document.id ? "Removendo..." : "Remover"}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+
+              {documents.length > 0 && (
+                <div style={{ margin: "16px 0" }}>
+                  <label className="search-field records-main-search">
+                    <span className="search-symbol" aria-hidden="true">
+                      ⌕
+                    </span>
+                    <input
+                      type="search"
+                      aria-label="Pesquisar documentos"
+                      placeholder="Pesquisar por título, categoria, nome do arquivo ou status..."
+                      value={documentosBusca}
+                      onChange={(e) => setDocumentosBusca(e.target.value)}
+                    />
+                    {documentosBusca && (
+                      <button
+                        type="button"
+                        className="records-search-clear-btn"
+                        onClick={() => setDocumentosBusca("")}
+                        aria-label="Limpar busca"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </label>
                 </div>
-              ) : (
+              )}
+
+              {documents.length === 0 ? (
                 !documentsError && (
                   <div className="pep-empty-state">
                     <span>▧</span>
@@ -2041,6 +2711,127 @@ export default function Prontuario() {
                     <p>Adicione PDFs ou imagens para relacioná-los ao paciente.</p>
                   </div>
                 )
+              ) : documentosFiltrados.length === 0 ? (
+                <div className="pep-empty-state">
+                  <strong>Nenhum documento encontrado</strong>
+                  <p>Nenhum documento corresponde ao termo pesquisado.</p>
+                  <Btn
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setDocumentosBusca("")}
+                  >
+                    Limpar busca
+                  </Btn>
+                </div>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "12px",
+                    }}
+                  >
+                    {documentosPaginados.map((document) => (
+                      <CardListaHover
+                        key={document.id}
+                        estiloExtra={{
+                          padding: "16px 20px",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "16px",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "flex-start",
+                            gap: "14px",
+                            flex: "1 1 280px",
+                          }}
+                        >
+                          <span className="file-icon">▧</span>
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "4px",
+                            }}
+                          >
+                            <strong style={{ display: "block" }}>{document.titulo}</strong>
+                            <small style={{ display: "block", color: "#475569" }}>
+                              {document.tipo} · {formatarDataHora(document.criado_em)} · {document.nome_arquivo}
+                            </small>
+                            <small style={{ display: "block", color: "#64748b" }}>
+                              {document.descricao || document.status || "Documento clínico"}
+                            </small>
+                          </div>
+                        </div>
+                        <div
+                          className="pep-row-actions"
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "6px",
+                            width: "84px",
+                          }}
+                        >
+                          <Btn
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            style={{
+                              width: "100%",
+                              height: "30px",
+                              minHeight: "30px",
+                              padding: "0 10px",
+                              fontSize: "0.78rem",
+                              lineHeight: 1,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
+                            onClick={() => abrirDocumento(document)}
+                          >
+                            Abrir
+                          </Btn>
+                          <Btn
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            style={{
+                              width: "100%",
+                              height: "30px",
+                              minHeight: "30px",
+                              padding: "0 10px",
+                              fontSize: "0.78rem",
+                              lineHeight: 1,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
+                            disabled={deletingDocId === document.id}
+                            onClick={() => removerDocumento(document)}
+                          >
+                            {deletingDocId === document.id ? "..." : "Remover"}
+                          </Btn>
+                        </div>
+                      </CardListaHover>
+                    ))}
+                  </div>
+
+                  <PaginacaoLista
+                    totalItems={documentosFiltrados.length}
+                    page={documentosPage}
+                    pageSize={documentosPageSize}
+                    onPageChange={setDocumentosPage}
+                    onPageSizeChange={setDocumentosPageSize}
+                    itemLabel="documento(s)"
+                  />
+                </>
               )}
             </Card>
           </div>

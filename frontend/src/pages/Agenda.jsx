@@ -2040,7 +2040,8 @@ export default function Agenda() {
                               href={appointment.link_teleconsulta}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="doctor-action-btn"
+                              className="btn btn-sm btn-outline"
+                              style={{ textDecoration: "none" }}
                               title="Abrir sala virtual de teleconsulta"
                             >
                               📹 Entrar na sala

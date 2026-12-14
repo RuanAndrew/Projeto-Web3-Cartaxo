@@ -1,4 +1,8 @@
 import logging
+import unicodedata
+
+from src.infrastructure.profissionais_client import obter_especialidades_profissional
+
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Response
@@ -37,6 +41,29 @@ somente_profissional = exigir_perfil("PROFISSIONAL")
 somente_paciente = exigir_perfil("PACIENTE")
 profissional_ou_paciente = exigir_perfil("PROFISSIONAL", "PACIENTE")
 
+def _normalizar_esp(texto: str | None) -> str:
+    if not texto:
+        return ""
+    sem_acento = unicodedata.normalize("NFKD", texto)
+    sem_marcas = "".join(ch for ch in sem_acento if not unicodedata.combining(ch))
+    return " ".join(sem_marcas.lower().split())
+
+
+async def _validar_especialidade_exercicio(
+    exercicio: Exercicio,
+    token: str,
+    usuario_id: UUID,
+) -> None:
+    if not exercicio.especialidade:
+        return
+    especialidades_prof = await obter_especialidades_profissional(token, usuario_id)
+    alvo = _normalizar_esp(exercicio.especialidade)
+    permitidas = {_normalizar_esp(e) for e in especialidades_prof if _normalizar_esp(e)}
+    if permitidas and alvo not in permitidas:
+        raise HTTPException(
+            status_code=403,
+            detail="Você só pode prescrever ou gerenciar exercícios da sua especialidade.",
+        )
 
 @app.get("/health", tags=["health"])
 async def health():
@@ -93,9 +120,22 @@ async def criar_exercicio(
     db: AsyncSession = Depends(get_db),
     usuario: UsuarioAutenticado = Depends(somente_profissional),
 ):
-    exercicio = Exercicio(**dados.model_dump(), criado_por=usuario.id)
+    especialidade = dados.especialidade
+    if not especialidade:
+        especialidades_prof = await obter_especialidades_profissional(usuario.token, usuario.id)
+        if especialidades_prof:
+            especialidade = especialidades_prof[0]
+
+    exercicio = Exercicio(
+        nome=dados.nome,
+        especialidade=especialidade,
+        descricao=dados.descricao,
+        link_video=dados.link_video,
+        criado_por=usuario.id,
+    )
     db.add(exercicio)
     await db.commit()
+    await db.refresh(exercicio)
     return exercicio
 
 
@@ -137,6 +177,7 @@ async def prescrever(
     exercicio = await db.get(Exercicio, dados.exercicio_id)
     if exercicio is None:
         raise HTTPException(status_code=404, detail="Exercício não encontrado no catálogo.")
+    await _validar_especialidade_exercicio(exercicio, usuario.token, usuario.id)
     if not await pacientes_client.paciente_existe(usuario.token, dados.paciente_id):
         raise HTTPException(status_code=404, detail="Paciente não encontrado.")
 
@@ -211,17 +252,14 @@ async def alterar_prescricao(
 ):
     """Altera a frequencia ou inativa/reativa. Nao ha exclusao (preserva o historico)."""
     prescricao = await _obter_prescricao(db, prescricao_id)
-    if prescricao.profissional_id != usuario.id:
-        raise HTTPException(
-            status_code=403,
-            detail="Apenas o profissional responsável pode alterar a prescrição.",
-        )
+    exercicio = await db.get(Exercicio, prescricao.exercicio_id)
+    if exercicio is not None:
+        await _validar_especialidade_exercicio(exercicio, usuario.token, usuario.id)
     if dados.frequencia is not None:
         prescricao.frequencia = dados.frequencia
     if dados.ativa is not None:
         prescricao.ativa = dados.ativa
     await db.commit()
-    exercicio = await db.get(Exercicio, prescricao.exercicio_id)
     return _saida_prescricao(prescricao, exercicio)
 
 
@@ -237,11 +275,9 @@ async def excluir_prescricao(
 ):
     """Permite ao profissional responsável excluir a prescrição do paciente."""
     prescricao = await _obter_prescricao(db, prescricao_id)
-    if prescricao.profissional_id != usuario.id:
-        raise HTTPException(
-            status_code=403,
-            detail="Apenas o profissional responsável pode excluir a prescrição.",
-        )
+    exercicio = await db.get(Exercicio, prescricao.exercicio_id)
+    if exercicio is not None:
+        await _validar_especialidade_exercicio(exercicio, usuario.token, usuario.id)
 
     await db.execute(
         delete(RegistroRealizacao).where(
