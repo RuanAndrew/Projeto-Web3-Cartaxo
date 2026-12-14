@@ -64,7 +64,7 @@ const TITLES = {
   "/recepcao/agenda/calendario": "Calendário da Agenda",
   "/recepcao/consultas": "Consultas e Histórico",
   "/recepcao/pacientes": "Cadastro de Pacientes",
-  "/recepcao/perfil": "Meu Perfil",
+  "/recepcao/perfil": "Perfil",
 };
 
 function obterIniciais(nome = "") {
@@ -123,14 +123,11 @@ export default function ReceptionLayout() {
                 Recepção
               </span>
             </span>
-            <small>Recepção e atendimento</small>
           </span>
         </Link>
 
-        <div className="sidebar-section-label">CENTRAL DE RECEPÇÃO</div>
-
         <nav
-          className="doctor-navigation"
+          className="doctor-navigation sidebar-nav-top"
           aria-label="Navegação da recepção"
         >
           {receptionNavigation.map((item) => (
@@ -148,24 +145,41 @@ export default function ReceptionLayout() {
               <strong className="nav-title">{item.label}</strong>
             </NavLink>
           ))}
+          <NavLink
+            to="/recepcao/perfil"
+            onClick={() => setMenuOpen(false)}
+            className={({ isActive }) =>
+              `nav-link ${isActive ? "nav-link-active" : ""}`
+            }
+          >
+            <span className="nav-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+            </span>
+            <strong className="nav-title">Perfil</strong>
+          </NavLink>
         </nav>
 
         <div className="sidebar-spacer" />
 
         <div className="sidebar-footer-card">
-          <Link
-            to="/recepcao/perfil"
-            className="sidebar-profile"
-            onClick={() => setMenuOpen(false)}
-            title="Acessar Meu perfil"
-          >
+          <div className="sidebar-profile">
             <div className="profile-avatar">{iniciais}</div>
 
             <div className="profile-copy">
               <strong>{nomeExibicao}</strong>
-              <small>Atendente · Meu perfil</small>
+              <small>Atendente</small>
             </div>
-          </Link>
+          </div>
 
           <Link
             className="sidebar-logout"
@@ -208,7 +222,6 @@ export default function ReceptionLayout() {
 
           <div className="topbar-right">
             <span className="topbar-date">{formattedDate}</span>
-            <div className="topbar-avatar">{iniciais}</div>
           </div>
         </header>
 

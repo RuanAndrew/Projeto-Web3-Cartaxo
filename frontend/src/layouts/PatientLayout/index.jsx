@@ -109,7 +109,7 @@ export default function PatientLayout() {
                 `patient-nav-link ${isActive ? "patient-nav-link-active" : ""}`
               }
             >
-              Meu perfil
+              Perfil
             </NavLink>
 
             <Link to="/" className="patient-logout" onClick={handleSair}>

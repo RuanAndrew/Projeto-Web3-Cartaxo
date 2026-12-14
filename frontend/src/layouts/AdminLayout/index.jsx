@@ -5,7 +5,7 @@ import { obterUsuario } from "../../utils/auth.js";
 
 const adminNavigation = [
   {
-    label: "Cadastrar Usuários",
+    label: "Cadastrar",
     path: "/admin/cadastro",
     icon: (
       <svg
@@ -123,13 +123,13 @@ export default function AdminLayout() {
                 Admin
               </span>
             </span>
-            <small>Acesso total · Alto privilégio</small>
           </span>
         </Link>
 
-        <div className="sidebar-section-label">ADMINISTRAÇÃO DE ACESSOS</div>
-
-        <nav className="doctor-navigation" aria-label="Navegação administrativa">
+        <nav
+          className="doctor-navigation sidebar-nav-top"
+          aria-label="Navegação administrativa"
+        >
           {adminNavigation.map((item) => (
             <NavLink
               key={item.path}
@@ -200,7 +200,6 @@ export default function AdminLayout() {
 
           <div className="topbar-right">
             <span className="topbar-date">{formattedDate}</span>
-            <div className="topbar-avatar">{iniciais}</div>
           </div>
         </header>
 

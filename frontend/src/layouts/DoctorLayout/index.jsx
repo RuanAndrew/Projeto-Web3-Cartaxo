@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { sair } from "../../services/autenticacao.js";
+import { listarProfissionais } from "../../services/profissionaisApi.js";
 import { obterUsuario } from "../../utils/auth.js";
 
 const clinicalNavigation = [
@@ -96,9 +97,38 @@ function obterIniciais(nome = "") {
 
 export default function DoctorLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [especialidadeLabel, setEspecialidadeLabel] = useState("");
   const location = useLocation();
   const navigate = useNavigate();
   const usuario = obterUsuario();
+
+  useEffect(() => {
+    let ativo = true;
+    listarProfissionais({ limit: 200 })
+      .then((lista) => {
+        if (!ativo || !Array.isArray(lista)) return;
+        const uid = String(usuario?.id || usuario?.sub || "").trim();
+        const em = String(usuario?.email || "").trim().toLowerCase();
+        const nm = String(usuario?.nome || "").trim().toLowerCase();
+        const achado =
+          lista.find((p) => uid && String(p.usuario_id || "").trim() === uid) ||
+          lista.find(
+            (p) => em && String(p.email_contato || "").trim().toLowerCase() === em
+          ) ||
+          lista.find(
+            (p) => nm && String(p.nome || "").trim().toLowerCase() === nm
+          );
+        if (achado?.especialidades?.length) {
+          setEspecialidadeLabel(
+            achado.especialidades.map((e) => e.nome).join(" · ")
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      ativo = false;
+    };
+  }, [usuario?.id, usuario?.sub, usuario?.email, usuario?.nome]);
 
   async function handleSair(event) {
     event.preventDefault();
@@ -122,7 +152,7 @@ export default function DoctorLayout() {
           : location.pathname === "/pacientes"
             ? "Pacientes"
             : location.pathname === "/medico/perfil"
-              ? "Meu perfil"
+              ? "Perfil"
               : "Agenda clínica";
   const formattedDate = new Intl.DateTimeFormat("pt-BR", {
     weekday: "long",
@@ -156,13 +186,10 @@ export default function DoctorLayout() {
                 Clínico
               </span>
             </span>
-            <small>Área clínica</small>
           </span>
         </Link>
 
-        <div className="sidebar-section-label">ÁREA CLÍNICA</div>
-
-        <nav className="doctor-navigation" aria-label="Navegação clínica">
+        <nav className="doctor-navigation sidebar-nav-top" aria-label="Navegação clínica">
           {clinicalNavigation.map((item) => (
             <NavLink
               key={item.path}
@@ -179,11 +206,6 @@ export default function DoctorLayout() {
               <strong className="nav-title">{item.label}</strong>
             </NavLink>
           ))}
-        </nav>
-
-        <div className="sidebar-section-label sidebar-section-spaced">OUTROS</div>
-
-        <nav className="doctor-navigation" aria-label="Outros">
           <NavLink
             to="/medico/perfil"
             onClick={() => setMenuOpen(false)}
@@ -204,26 +226,21 @@ export default function DoctorLayout() {
                 <circle cx="12" cy="7" r="4" />
               </svg>
             </span>
-            <strong className="nav-title">Meu perfil</strong>
+            <strong className="nav-title">Perfil</strong>
           </NavLink>
         </nav>
 
         <div className="sidebar-spacer" />
 
         <div className="sidebar-footer-card">
-          <Link
-            to="/medico/perfil"
-            className="sidebar-profile"
-            onClick={() => setMenuOpen(false)}
-            title="Acessar Meu perfil"
-          >
+          <div className="sidebar-profile">
             <div className="profile-avatar">{iniciais}</div>
 
             <div className="profile-copy">
               <strong>{nomeExibicao}</strong>
-              <small>Profissional de saúde</small>
+              <small>{especialidadeLabel || "Profissional de saúde"}</small>
             </div>
-          </Link>
+          </div>
             
 
           <Link
@@ -267,7 +284,6 @@ export default function DoctorLayout() {
 
           <div className="topbar-right">
             <span className="topbar-date">{formattedDate}</span>
-            <div className="topbar-avatar">{iniciais}</div>
           </div>
         </header>
 

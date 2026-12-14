@@ -13330,3 +13330,23 @@ p {
   font-size: 12.5px;
   text-transform: capitalize;
 }
+
+/* Ajustes clean da barra lateral (3 perfis) */
+.sidebar-nav-top {
+  margin-top: 14px;
+}
+
+.doctor-sidebar .brand {
+  align-items: center;
+}
+
+.doctor-sidebar .brand-title-row {
+  align-items: center;
+}
+
+.doctor-sidebar .profile-copy strong {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  line-height: 1.25;
+}
