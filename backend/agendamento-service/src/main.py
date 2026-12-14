@@ -1,8 +1,10 @@
 import logging
+import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select, text
@@ -18,13 +20,18 @@ logging.basicConfig(
 )
 audit_logger = logging.getLogger("agendamento.auditoria")
 
+PACIENTES_SERVICE_URL = os.getenv(
+    "PACIENTES_SERVICE_URL", "http://pacientes-service:8000"
+).rstrip("/")
+
 StatusAgendamento = Literal[
     "agendado",
     "aguardando",
     "em_andamento",
     "concluido",
     "cancelado",
-    "nao_compareceu", "remarcado",
+    "nao_compareceu",
+    "remarcado",
 ]
 ModalidadeAgendamento = Literal["presencial", "teleconsulta"]
 
@@ -90,6 +97,40 @@ def _validar_url_teleconsulta(valor: str | None) -> str | None:
     if not (limpo.startswith("https://") or limpo.startswith("http://")):
         raise ValueError("O link da teleconsulta deve começar com http:// ou https://.")
     return limpo
+
+
+async def _ids_paciente_logado(usuario: UsuarioAutenticado) -> set[uuid.UUID]:
+    """Retorna os UUIDs válidos associados ao paciente logado (conta/sub e ficha pacientes.id)."""
+    ids: set[uuid.UUID] = {usuario.id}
+    token = getattr(usuario, "token", "") or ""
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            for caminho in (
+                "/api/v1/pacientes/me",
+                f"/api/v1/pacientes/by-user/{usuario.id}",
+            ):
+                resp = await client.get(
+                    f"{PACIENTES_SERVICE_URL}{caminho}",
+                    headers=headers,
+                )
+                if resp.status_code == 200:
+                    dados = resp.json()
+                    if isinstance(dados, dict):
+                        for campo in ("id", "user_account_id"):
+                            valor = dados.get(campo)
+                            if valor:
+                                try:
+                                    ids.add(uuid.UUID(str(valor)))
+                                except (ValueError, TypeError):
+                                    pass
+                    break
+    except Exception:
+        # Mantém usuario.id caso o serviço de pacientes esteja indisponível ou em testes isolados
+        pass
+
+    return ids
 
 
 class AgendamentoCreate(BaseModel):
@@ -199,15 +240,17 @@ async def _verificar_conflito_com_lock(
             )
 
 
-def _verificar_acesso_agendamento(
+async def _verificar_acesso_agendamento(
     agendamento: AgendamentoDB,
     usuario: UsuarioAutenticado,
 ) -> None:
-    if usuario.perfil == "PACIENTE" and agendamento.paciente_id != usuario.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acesso negado a agendamento de outro paciente.",
-        )
+    if usuario.perfil == "PACIENTE":
+        ids_pac = await _ids_paciente_logado(usuario)
+        if agendamento.paciente_id not in ids_pac:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Acesso negado a agendamento de outro paciente.",
+            )
     if usuario.perfil == "PROFISSIONAL" and agendamento.profissional_id != usuario.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -235,11 +278,13 @@ async def criar_agendamento(
     db: AsyncSession = Depends(get_db),
     usuario: UsuarioAutenticado = Depends(get_current_user),
 ):
-    if usuario.perfil == "PACIENTE" and dados.paciente_id != usuario.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Paciente só pode criar agendamentos para si mesmo.",
-        )
+    if usuario.perfil == "PACIENTE":
+        ids_pac = await _ids_paciente_logado(usuario)
+        if dados.paciente_id not in ids_pac:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Paciente só pode criar agendamentos para si mesmo.",
+            )
 
     if usuario.perfil == "PROFISSIONAL" and dados.profissional_id != usuario.id:
         raise HTTPException(
@@ -256,8 +301,12 @@ async def criar_agendamento(
 
     agendamento_id = uuid.uuid4()
     payload_agendamento = dados.model_dump()
-    if payload_agendamento.get("modalidade") == "teleconsulta" and not payload_agendamento.get("link_teleconsulta"):
-        payload_agendamento["link_teleconsulta"] = f"https://meet.jit.si/clinica-cartaxo-{agendamento_id}"
+    if payload_agendamento.get("modalidade") == "teleconsulta" and not payload_agendamento.get(
+        "link_teleconsulta"
+    ):
+        payload_agendamento["link_teleconsulta"] = (
+            f"https://meet.jit.si/clinica-cartaxo-{agendamento_id}"
+        )
 
     novo_agendamento = AgendamentoDB(
         id=agendamento_id,
@@ -277,6 +326,7 @@ async def criar_agendamento(
     )
 
     return novo_agendamento
+
 
 class HorarioOcupadoOut(BaseModel):
     data_hora: datetime
@@ -314,6 +364,7 @@ async def listar_horarios_ocupados_profissional(
         )
     return ocupados
 
+
 @app.get("/agendamentos", response_model=list[Agendamento])
 async def listar_agendamentos(
     db: AsyncSession = Depends(get_db),
@@ -322,7 +373,8 @@ async def listar_agendamentos(
     consulta = select(AgendamentoDB).order_by(AgendamentoDB.data_hora)
 
     if usuario.perfil == "PACIENTE":
-        consulta = consulta.where(AgendamentoDB.paciente_id == usuario.id)
+        ids_pac = await _ids_paciente_logado(usuario)
+        consulta = consulta.where(AgendamentoDB.paciente_id.in_(ids_pac))
     elif usuario.perfil == "PROFISSIONAL":
         consulta = consulta.where(AgendamentoDB.profissional_id == usuario.id)
 
@@ -357,7 +409,7 @@ async def buscar_agendamento(
     if agendamento is None:
         raise HTTPException(status_code=404, detail="Agendamento não encontrado.")
 
-    _verificar_acesso_agendamento(agendamento, usuario)
+    await _verificar_acesso_agendamento(agendamento, usuario)
 
     if _agendamento_vencido_nao_iniciado(agendamento):
         agendamento.status = "cancelado"
@@ -367,7 +419,7 @@ async def buscar_agendamento(
             "CANCELAR_AUTOMATICO_PRAZO_EXPIRADO",
             agendamento.id,
             usuario,
-            f"data_hora={agendamento.data_hora.isoformat()}",
+            f"data_hora={ag.data_hora.isoformat()}",
         )
 
     return agendamento
@@ -390,7 +442,7 @@ async def registrar_link_teleconsulta(
     if agendamento is None:
         raise HTTPException(status_code=404, detail="Agendamento não encontrado.")
 
-    _verificar_acesso_agendamento(agendamento, usuario)
+    await _verificar_acesso_agendamento(agendamento, usuario)
 
     if agendamento.modalidade != "teleconsulta":
         raise HTTPException(
@@ -428,7 +480,7 @@ async def remarcar_agendamento(
     if agendamento is None:
         raise HTTPException(status_code=404, detail="Agendamento não encontrado.")
 
-    _verificar_acesso_agendamento(agendamento, usuario)
+    await _verificar_acesso_agendamento(agendamento, usuario)
 
     if agendamento.status in ("cancelado", "concluido", "nao_compareceu", "remarcado"):
         raise HTTPException(
@@ -514,7 +566,7 @@ async def concluir_agendamento(
     if agendamento is None:
         raise HTTPException(status_code=404, detail="Agendamento não encontrado.")
 
-    _verificar_acesso_agendamento(agendamento, usuario)
+    await _verificar_acesso_agendamento(agendamento, usuario)
     agendamento.status = "concluido"
     await db.commit()
     await db.refresh(agendamento)
@@ -539,7 +591,7 @@ async def marcar_nao_compareceu(
     if agendamento is None:
         raise HTTPException(status_code=404, detail="Agendamento não encontrado.")
 
-    _verificar_acesso_agendamento(agendamento, usuario)
+    await _verificar_acesso_agendamento(agendamento, usuario)
     agendamento.status = "nao_compareceu"
     await db.commit()
     await db.refresh(agendamento)
@@ -558,7 +610,7 @@ async def cancelar_agendamento(
     if agendamento is None:
         raise HTTPException(status_code=404, detail="Agendamento não encontrado.")
 
-    _verificar_acesso_agendamento(agendamento, usuario)
+    await _verificar_acesso_agendamento(agendamento, usuario)
     agendamento.status = "cancelado"
 
     await db.commit()
@@ -584,7 +636,7 @@ async def reativar_agendamento(
     if agendamento is None:
         raise HTTPException(status_code=404, detail="Agendamento não encontrado.")
 
-    _verificar_acesso_agendamento(agendamento, usuario)
+    await _verificar_acesso_agendamento(agendamento, usuario)
 
     if _data_local_clinica(agendamento.data_hora) < _hoje_local_clinica():
         if agendamento.status in ("agendado", "aguardando"):
@@ -636,7 +688,7 @@ async def excluir_agendamento(
     if agendamento is None:
         raise HTTPException(status_code=404, detail="Agendamento não encontrado.")
 
-    _verificar_acesso_agendamento(agendamento, usuario)
+    await _verificar_acesso_agendamento(agendamento, usuario)
 
     if _data_local_clinica(agendamento.data_hora) < _hoje_local_clinica():
         raise HTTPException(

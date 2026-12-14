@@ -12,6 +12,7 @@ bearer = HTTPBearer()
 class UsuarioAutenticado(BaseModel):
     id: uuid.UUID
     perfil: str  # ADMIN, PROFISSIONAL, ATENDENTE, PACIENTE
+    token: str = ""
 
 
 def get_current_user(
@@ -45,6 +46,7 @@ def get_current_user(
     return UsuarioAutenticado(
         id=id_usuario,
         perfil=perfil,
+        token=credenciais.credentials,
     )
 
 
