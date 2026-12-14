@@ -1,0 +1,264 @@
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compose-config:
+    name: Validar Docker Compose
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Validar configuração
+        run: docker compose config --quiet
+
+  frontend:
+    name: Build do frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Gerar build de produção
+        run: npm run build
+
+  backend-tests:
+    name: Testes - ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: api-gateway
+            requirements: requirements.txt
+            python-version: "3.11"
+          - service: auth-service
+            requirements: requirements.txt
+            python-version: "3.11"
+          - service: agendamento-service
+            requirements: requirements.txt
+            python-version: "3.11"
+          - service: pacientes-service
+            requirements: requirements.txt
+            python-version: "3.11"
+          - service: prontuario-service
+            requirements: requirements.txt
+            python-version: "3.11"
+          - service: exercicios-service
+            requirements: requirements.txt
+            python-version: "3.11"
+          - service: ms-profissionais
+            requirements: requirements-dev.txt
+            python-version: "3.12"
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: profissionais_user
+          POSTGRES_PASSWORD: profissionais_pass
+          POSTGRES_DB: profissionais_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U profissionais_user -d profissionais_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://profissionais_user:profissionais_pass@localhost:5432/profissionais_test
+    defaults:
+      run:
+        working-directory: backend/${{ matrix.service }}
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            backend/${{ matrix.service }}/${{ matrix.requirements }}
+            backend/${{ matrix.service }}/requirements.txt
+
+      - name: Instalar dependências
+        run: python -m pip install -r ${{ matrix.requirements }}
+
+      - name: Executar testes
+        run: python -m pytest -q
+
+  documentos-tests:
+    name: Testes - documentos-service
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend/documentos-service
+    env:
+      DATABASE_URL: postgresql+psycopg2://documentos_user:documentos_pass@localhost:5437/documentos_db
+      S3_ENDPOINT_URL: http://localhost:9000
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin123
+      AWS_S3_BUCKET: clinica-documentos
+      JWT_SECRET_KEY: segredo-somente-para-ci
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/documentos-service/requirements.txt
+
+      - name: Instalar dependências
+        run: python -m pip install -r requirements.txt
+
+      - name: Subir Postgres e MinIO
+        working-directory: .
+        run: docker compose up -d --wait documentos-db minio
+
+      - name: Aguardar o MinIO responder
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:9000/minio/health/live; then
+              echo "MinIO pronto"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MinIO não respondeu a tempo"
+          exit 1
+
+      - name: Executar testes unitários
+        run: python -m pytest -m "not integration" -v
+
+      - name: Executar testes de integração
+        run: python -m pytest -m integration -v -rs
+
+      - name: Exibir logs da infraestrutura em caso de falha
+        if: failure()
+        working-directory: .
+        run: docker compose logs documentos-db minio
+
+      - name: Derrubar a infraestrutura
+        if: always()
+        working-directory: .
+        run: docker compose down -v
+
+  container-build:
+    name: Build das imagens Docker
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    needs: [compose-config, frontend, backend-tests, documentos-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Construir imagens
+        run: docker compose build --parallel
+
+  publish-ghcr:
+    name: Publicar ${{ matrix.service }} no GHCR
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs: [compose-config, frontend, backend-tests, documentos-tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - service: api-gateway
+            context: backend/api-gateway
+          - service: auth-service
+            context: backend/auth-service
+          - service: agendamento-service
+            context: backend/agendamento-service
+          - service: pacientes-service
+            context: backend/pacientes-service
+          - service: clinico-service
+            context: backend/clinico-service
+          - service: notificacao-service
+            context: backend/notificacao-service
+          - service: documentos-service
+            context: backend/documentos-service
+          - service: prontuario-service
+            context: backend/prontuario-service
+          - service: exercicios-service
+            context: backend/exercicios-service
+          - service: ms-profissionais
+            context: backend/ms-profissionais
+          - service: frontend
+            context: frontend
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Preparar Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Definir nome da imagem
+        id: image
+        shell: bash
+        run: |
+          repository="$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          echo "name=ghcr.io/${repository}-${{ matrix.service }}" >> "$GITHUB_OUTPUT"
+
+      - name: Autenticar no GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Gerar tags e metadados
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=ref,event=tag
+            type=raw,value=latest
+
+      - name: Construir e publicar imagem
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
