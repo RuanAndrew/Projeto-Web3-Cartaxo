@@ -4,6 +4,8 @@ import { obterUsuario } from "../utils/auth.js";
 
 export default function DadosAcessoCard() {
   const usuarioConta = obterUsuario();
+  const [aba, setAba] = useState("senha"); // "senha" | "email"
+  const [emailAtual, setEmailAtual] = useState(usuarioConta?.email || "");
   const [form, setForm] = useState({
     emailAcesso: usuarioConta?.email || "",
     senhaAtual: "",
@@ -13,6 +15,18 @@ export default function DadosAcessoCard() {
   const [salvando, setSalvando] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [erro, setErro] = useState("");
+
+  function trocarAba(novaAba) {
+    setAba(novaAba);
+    setErro("");
+    setFeedback("");
+    setForm((prev) => ({
+      ...prev,
+      senhaAtual: "",
+      novaSenha: "",
+      confirmarSenha: "",
+    }));
+  }
 
   async function handleSalvar(e) {
     e.preventDefault();
@@ -25,31 +39,48 @@ export default function DadosAcessoCard() {
       return;
     }
 
-    if (form.novaSenha && form.novaSenha.length < 6) {
-      setErro("A nova senha deve ter pelo menos 6 caracteres.");
-      return;
-    }
-
-    if (form.novaSenha !== form.confirmarSenha) {
-      setErro("A confirmação da nova senha não confere.");
-      return;
+    if (aba === "senha") {
+      if (form.novaSenha.length < 6) {
+        setErro("A nova senha deve ter pelo menos 6 caracteres.");
+        return;
+      }
+      if (form.novaSenha !== form.confirmarSenha) {
+        setErro("A confirmação da nova senha não confere.");
+        return;
+      }
+    } else {
+      const novoEmail = form.emailAcesso.trim().toLowerCase();
+      if (!novoEmail) {
+        setErro("Informe o novo e-mail de login.");
+        return;
+      }
+      if (novoEmail === emailAtual.trim().toLowerCase()) {
+        setErro("Informe um e-mail diferente do atual.");
+        return;
+      }
     }
 
     setSalvando(true);
     try {
       const sessao = await atualizarMeusDadosAcesso({
-        email: form.emailAcesso,
+        email: aba === "email" ? form.emailAcesso.trim() : emailAtual,
         senhaAtual: form.senhaAtual,
-        novaSenha: form.novaSenha || undefined,
+        novaSenha: aba === "senha" ? form.novaSenha : undefined,
       });
 
+      const emailAtualizado = sessao?.usuario?.email || (aba === "email" ? form.emailAcesso.trim() : emailAtual);
+      setEmailAtual(emailAtualizado);
       setForm({
-        emailAcesso: sessao?.usuario?.email || form.emailAcesso,
+        emailAcesso: emailAtualizado,
         senhaAtual: "",
         novaSenha: "",
         confirmarSenha: "",
       });
-      setFeedback("Seus dados de acesso foram atualizados com sucesso!");
+      setFeedback(
+        aba === "senha"
+          ? "Senha alterada com sucesso!"
+          : "E-mail de login alterado com sucesso!"
+      );
     } catch (err) {
       setErro(err.message || "Não foi possível atualizar os dados de acesso.");
     } finally {
@@ -59,7 +90,34 @@ export default function DadosAcessoCard() {
 
   return (
     <section className="card profile-section-card">
-      <h2 className="card-title">Acesso e segurança</h2>
+      <div className="doctor-schedule-title-row">
+        <h2 className="card-title">Acesso e segurança</h2>
+
+        <div className="records-specialty-pills" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={aba === "senha"}
+            className={`records-filter-pill ${
+              aba === "senha" ? "records-filter-pill-active" : ""
+            }`}
+            onClick={() => trocarAba("senha")}
+          >
+            Alterar senha
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={aba === "email"}
+            className={`records-filter-pill ${
+              aba === "email" ? "records-filter-pill-active" : ""
+            }`}
+            onClick={() => trocarAba("email")}
+          >
+            Alterar e-mail
+          </button>
+        </div>
+      </div>
 
       {erro && (
         <div role="alert" className="clinical-alert clinical-alert-error">
@@ -103,56 +161,77 @@ export default function DadosAcessoCard() {
         className="patient-structured-form profile-compact-form"
         onSubmit={handleSalvar}
       >
-        <div className="profile-2col-grid">
-          <label className="patient-field">
-            <span>E-mail de login</span>
-            <input
-              type="email"
-              required
-              value={form.emailAcesso}
-              onChange={(e) =>
-                setForm({ ...form, emailAcesso: e.target.value })
-              }
-            />
-          </label>
+        {aba === "senha" ? (
+          <div className="profile-2col-grid">
+            <label className="patient-field" style={{ gridColumn: "1 / -1" }}>
+              <span>Senha atual *</span>
+              <input
+                type="password"
+                required
+                placeholder="Digite sua senha atual"
+                value={form.senhaAtual}
+                onChange={(e) =>
+                  setForm({ ...form, senhaAtual: e.target.value })
+                }
+              />
+            </label>
 
-          <label className="patient-field">
-            <span>Senha atual *</span>
-            <input
-              type="password"
-              required
-              placeholder="••••••••"
-              value={form.senhaAtual}
-              onChange={(e) =>
-                setForm({ ...form, senhaAtual: e.target.value })
-              }
-            />
-          </label>
+            <label className="patient-field">
+              <span>Nova senha *</span>
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Mínimo 6 caracteres"
+                value={form.novaSenha}
+                onChange={(e) =>
+                  setForm({ ...form, novaSenha: e.target.value })
+                }
+              />
+            </label>
 
-          <label className="patient-field">
-            <span>Nova senha (opcional)</span>
-            <input
-              type="password"
-              placeholder="Mínimo 6 caracteres"
-              value={form.novaSenha}
-              onChange={(e) =>
-                setForm({ ...form, novaSenha: e.target.value })
-              }
-            />
-          </label>
+            <label className="patient-field">
+              <span>Confirmar nova senha *</span>
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Repita a nova senha"
+                value={form.confirmarSenha}
+                onChange={(e) =>
+                  setForm({ ...form, confirmarSenha: e.target.value })
+                }
+              />
+            </label>
+          </div>
+        ) : (
+          <div className="profile-2col-grid">
+            <label className="patient-field">
+              <span>Novo e-mail de login *</span>
+              <input
+                type="email"
+                required
+                value={form.emailAcesso}
+                onChange={(e) =>
+                  setForm({ ...form, emailAcesso: e.target.value })
+                }
+              />
+            </label>
 
-          <label className="patient-field">
-            <span>Confirmar nova senha</span>
-            <input
-              type="password"
-              placeholder="Repita a nova senha"
-              value={form.confirmarSenha}
-              onChange={(e) =>
-                setForm({ ...form, confirmarSenha: e.target.value })
-              }
-            />
-          </label>
-        </div>
+            <label className="patient-field">
+              <span>Senha atual *</span>
+              <input
+                type="password"
+                required
+                placeholder="Confirme sua senha atual"
+                value={form.senhaAtual}
+                onChange={(e) =>
+                  setForm({ ...form, senhaAtual: e.target.value })
+                }
+              />
+            </label>
+          </div>
+        )}
 
         <div className="patient-form-footer">
           <span />
@@ -161,7 +240,11 @@ export default function DadosAcessoCard() {
             className="btn btn-primary"
             disabled={salvando}
           >
-            {salvando ? "Salvando..." : "Salvar dados de acesso"}
+            {salvando
+              ? "Salvando..."
+              : aba === "senha"
+                ? "Alterar senha"
+                : "Alterar e-mail"}
           </button>
         </div>
       </form>
