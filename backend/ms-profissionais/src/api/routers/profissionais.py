@@ -14,10 +14,23 @@ from src.api.schemas import (
 )
 from src.domain.models import Especialidade, Profissional
 from src.infrastructure.database import get_db
+from src.infrastructure.eventos import publicar_evento
 
 router = APIRouter(prefix="/profissionais", tags=["Profissionais (UC05)"])
 
 MSG_DOC_DUPLICADO = "Já existe um profissional com esse documento de registro."
+
+
+def _dados_profissional(profissional: Profissional) -> dict:
+    return {
+        "usuario_id": profissional.usuario_id,
+        "profissional_id": str(profissional.id),
+        "campos": {
+            "nome": profissional.nome,
+            "email": profissional.email_contato,
+            "ativo": profissional.ativo,
+        },
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -36,6 +49,7 @@ def criar_profissional(dados: ProfissionalCreate, db: Session = Depends(get_db))
     )
     db.add(profissional)
     commit_ou_conflito(db, MSG_DOC_DUPLICADO)
+    publicar_evento("profissional.criado", _dados_profissional(profissional))
     return profissional
 
 
@@ -75,6 +89,7 @@ def atualizar_profissional(
     for campo, valor in campos.items():
         setattr(profissional, campo, valor)
     commit_ou_conflito(db, MSG_DOC_DUPLICADO)
+    publicar_evento("profissional.atualizado", _dados_profissional(profissional))
     return profissional
 
 
@@ -86,6 +101,7 @@ def atualizar_parcial_profissional(
     for campo, valor in dados.model_dump(exclude_unset=True, exclude_none=True).items():
         setattr(profissional, campo, valor)
     commit_ou_conflito(db, MSG_DOC_DUPLICADO)
+    publicar_evento("profissional.atualizado", _dados_profissional(profissional))
     return profissional
 
 
@@ -94,8 +110,10 @@ def remover_profissional(profissional_id: int, db: Session = Depends(get_db)):
     # Disponibilidades e vínculos com especialidades são removidos em cascata.
     # Para apenas inativar, use PATCH com {"ativo": false}.
     profissional = get_or_404(db, Profissional, profissional_id, "Profissional")
+    dados = _dados_profissional(profissional)
     db.delete(profissional)
     db.commit()
+    publicar_evento("profissional.excluido", dados)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

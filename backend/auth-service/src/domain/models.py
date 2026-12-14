@@ -3,7 +3,6 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    Boolean,
     DateTime,
     Enum,
     String,
@@ -65,12 +64,6 @@ class Usuario(Base):
         server_default="ATIVO",
     )
 
-    permissao_especial: Mapped[bool] = mapped_column(
-        Boolean,
-        default=False,
-        server_default="false",
-    )
-
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -82,6 +75,26 @@ class Usuario(Base):
     inativado_em: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    sincronizado_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     def __repr__(self) -> str:
         return f"<Usuario {self.perfil.value} ativo={self.status.value}>"
+
+
+class AuditoriaEvento(Base):
+    """Trilha append-only de ações sensíveis (sem update/delete na aplicação)."""
+
+    __tablename__ = "auditoria_eventos"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(), primary_key=True, default=uuid.uuid4)
+    acao: Mapped[str] = mapped_column(String(60), index=True)
+    ator_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(), nullable=True, index=True)
+    ator_perfil: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    alvo_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(), nullable=True, index=True)
+    detalhe: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )

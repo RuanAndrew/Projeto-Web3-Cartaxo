@@ -1,8 +1,16 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
+from src.core.validadores import validar_cpf
 from src.domain.models import PerfilUsuario, StatusUsuario
 
 
@@ -17,10 +25,23 @@ class UsuarioOut(BaseModel):
     cpf: str | None
     perfil: PerfilUsuario
     status: StatusUsuario
-    permissao_especial: bool
     criado_em: datetime
     atualizado_em: datetime
     inativado_em: datetime | None
+
+
+class AuditoriaEventoOut(BaseModel):
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    acao: str
+    ator_id: UUID | None
+    ator_perfil: str | None
+    alvo_id: UUID | None
+    detalhe: str | None
+    ip: str | None
+    criado_em: datetime
 
 
 class SessaoOut(BaseModel):
@@ -43,7 +64,18 @@ class CadastroIn(BaseModel):
     email: EmailStr
     senha: str = Field(min_length=6, max_length=72)
     perfil: PerfilUsuario
-    cpf: str | None = Field(default=None, pattern="^[0-9]{11}$")
+    cpf: str | None = Field(default=None, max_length=14)
+
+    @field_validator("cpf")
+    @classmethod
+    def cpf_valido(cls, value):
+        return validar_cpf(value) if value else value
+
+    @model_validator(mode="after")
+    def cpf_obrigatorio_para_paciente(self):
+        if self.perfil == PerfilUsuario.PACIENTE and not self.cpf:
+            raise ValueError("CPF é obrigatório para o perfil PACIENTE.")
+        return self
 
 
 class StatusUsuarioIn(BaseModel):
@@ -78,7 +110,6 @@ class ValidacaoOut(BaseModel):
     id: UUID
     perfil: PerfilUsuario
     status: StatusUsuario
-    permissao_especial: bool
 
 class AtualizarMeuPerfilIn(BaseModel):
     email: EmailStr | None = None
@@ -86,16 +117,26 @@ class AtualizarMeuPerfilIn(BaseModel):
     nova_senha: str | None = Field(default=None, min_length=6, max_length=72)
 
 class PrimeiroAcessoIn(BaseModel):
-    cpf: str = Field(pattern="^[0-9]{11}$")
+    cpf: str = Field(max_length=14)
     data_nascimento: date
     email: EmailStr
     senha: str = Field(min_length=6, max_length=72)
 
+    @field_validator("cpf")
+    @classmethod
+    def cpf_valido(cls, value):
+        return validar_cpf(value)
+
 class AutocadastroPacienteIn(BaseModel):
     nome_completo: str = Field(min_length=2, max_length=200)
-    cpf: str = Field(pattern="^[0-9]{11}$")
+    cpf: str = Field(max_length=14)
     data_nascimento: date
     telefone_principal: str = Field(min_length=8, max_length=30)
     sexo: str = Field(default="NAO_INFORMAR", max_length=30)
     email: EmailStr
     senha: str = Field(min_length=6, max_length=72)
+
+    @field_validator("cpf")
+    @classmethod
+    def cpf_valido(cls, value):
+        return validar_cpf(value)

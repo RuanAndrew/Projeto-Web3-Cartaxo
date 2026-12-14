@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta, timezone
+import re
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 import httpx
 from jose import JWTError, jwt
 from sqlalchemy import or_, select
@@ -17,9 +18,15 @@ from src.core.security import (
     hash_senha,
     verificar_senha,
 )
-from src.domain.models import PerfilUsuario, StatusUsuario, Usuario
+from src.domain.models import (
+    AuditoriaEvento,
+    PerfilUsuario,
+    StatusUsuario,
+    Usuario,
+)
 from src.domain.schemas import (
     AtualizarMeuPerfilIn,
+    AuditoriaEventoOut,
     AutocadastroPacienteIn,
     CadastroIn,
     LoginIn,
@@ -33,7 +40,10 @@ from src.domain.schemas import (
     ValidacaoOut,
     UsuarioOut,
 )
+from src.infrastructure.auditoria import registrar_evento
 from src.infrastructure.database import get_db
+from src.infrastructure.eventos import publicar_evento
+from src.infrastructure.ratelimit import ip_do_cliente, verificar_limite
 from src.infrastructure.sessoes import (
     buscar_usuario_do_refresh,
     revogar_refresh,
@@ -43,6 +53,37 @@ from src.infrastructure.sessoes import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+# Matriz de quem pode criar cada perfil (README do serviço):
+# ADMIN cadastra profissional, atendente e paciente; ATENDENTE só paciente.
+PERFIS_CRIADOS_POR_ADMIN = {
+    PerfilUsuario.PROFISSIONAL,
+    PerfilUsuario.ATENDENTE,
+    PerfilUsuario.PACIENTE,
+}
+PERFIS_CRIADOS_POR_ATENDENTE = {PerfilUsuario.PACIENTE}
+
+
+def _somente_digitos(valor: object) -> str:
+    return re.sub(r"\D", "", str(valor or ""))
+
+
+def _validar_perfil_do_cadastro(criador: Usuario, perfil: PerfilUsuario) -> None:
+    if criador.perfil == PerfilUsuario.ADMIN:
+        permitido = perfil in PERFIS_CRIADOS_POR_ADMIN
+    elif criador.perfil == PerfilUsuario.ATENDENTE:
+        permitido = perfil in PERFIS_CRIADOS_POR_ATENDENTE
+    else:
+        permitido = False
+
+    if not permitido:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Você não tem permissão para cadastrar usuários com o perfil "
+                f"{perfil.value}."
+            ),
+        )
 
 
 def _para_sessao_out(usuario: Usuario, access: str, vida_segundos: int, refresh: str) -> SessaoOut:
@@ -61,9 +102,27 @@ async def cadastrar_usuario(
     usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN, PerfilUsuario.ATENDENTE)),
     db: AsyncSession = Depends(get_db),
 ) -> UsuarioOut:
+    _validar_perfil_do_cadastro(usuario_autorizado, dados.perfil)
+
+    email = dados.email.lower()
+    if (
+        await db.execute(select(Usuario).where(Usuario.email == email))
+    ).scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="E-mail já cadastrado.",
+        )
+    if dados.cpf and (
+        await db.execute(select(Usuario).where(Usuario.cpf == dados.cpf))
+    ).scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="CPF já cadastrado.",
+        )
+
     usuario = Usuario(
         nome=dados.nome.strip(),
-        email=dados.email.lower(),
+        email=email,
         cpf=dados.cpf,
         senha_hash=hash_senha(dados.senha),
         perfil=dados.perfil,
@@ -76,9 +135,25 @@ async def cadastrar_usuario(
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="E-mail ou CPF jÃ¡ cadastrado.",
+            detail="E-mail ou CPF já cadastrado.",
         )
     await db.refresh(usuario)
+
+    await registrar_evento(
+        db,
+        "usuario.criado",
+        ator=usuario_autorizado,
+        alvo_id=usuario.id,
+        detalhe=f"perfil={usuario.perfil.value}",
+    )
+    await publicar_evento(
+        "usuario.criado",
+        {
+            "usuario_id": str(usuario.id),
+            "perfil": usuario.perfil.value,
+            "email": usuario.email,
+        },
+    )
     return UsuarioOut.model_validate(usuario)
 
 
@@ -87,7 +162,7 @@ async def listar_usuarios(
     perfil: PerfilUsuario | None = Query(default=None),
     status_filtro: StatusUsuario | None = Query(default=None, alias="status"),
     busca: str | None = Query(default=None),
-    usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN, PerfilUsuario.ATENDENTE)),
+    usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> list[UsuarioOut]:
     consulta = select(Usuario)
@@ -113,7 +188,7 @@ async def listar_usuarios(
 async def atualizar_status_usuario(
     usuario_id: uuid.UUID,
     dados: StatusUsuarioIn,
-    usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN, PerfilUsuario.ATENDENTE)),
+    usuario_autorizado: Usuario = Depends(obter_usuario_atual),
     db: AsyncSession = Depends(get_db),
 ) -> UsuarioOut:
     usuario = (
@@ -122,8 +197,23 @@ async def atualizar_status_usuario(
     if usuario is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="UsuÃ¡rio nÃ£o encontrado.",
+            detail="Usuário não encontrado.",
         )
+
+    # ADMIN gerencia qualquer conta; ATENDENTE só ativa/inativa contas de
+    # pacientes (necessário para sincronizar com a ficha clínica na recepção).
+    if usuario_autorizado.perfil == PerfilUsuario.ATENDENTE:
+        if usuario.perfil != PerfilUsuario.PACIENTE:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Atendente só pode ativar ou inativar contas de pacientes.",
+            )
+    elif usuario_autorizado.perfil != PerfilUsuario.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acesso restrito aos perfis: ADMIN, ATENDENTE.",
+        )
+
     if usuario.id == usuario_autorizado.id and dados.status == StatusUsuario.INATIVO:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -140,6 +230,19 @@ async def atualizar_status_usuario(
     if dados.status == StatusUsuario.INATIVO:
         await revogar_todos_refresh_usuario(str(usuario.id))
     await db.refresh(usuario)
+
+    acao = (
+        "usuario.inativado"
+        if dados.status == StatusUsuario.INATIVO
+        else "usuario.reativado"
+    )
+    await registrar_evento(
+        db, acao, ator=usuario_autorizado, alvo_id=usuario.id
+    )
+    await publicar_evento(
+        acao,
+        {"usuario_id": str(usuario.id), "perfil": usuario.perfil.value},
+    )
     return UsuarioOut.model_validate(usuario)
 
 
@@ -147,7 +250,7 @@ async def atualizar_status_usuario(
 async def redefinir_senha_usuario(
     usuario_id: uuid.UUID,
     dados: RedefinirSenhaIn,
-    usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN, PerfilUsuario.ATENDENTE)),
+    usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> UsuarioOut:
     usuario = (
@@ -162,15 +265,69 @@ async def redefinir_senha_usuario(
     await db.commit()
     await revogar_todos_refresh_usuario(str(usuario.id))
     await db.refresh(usuario)
+
+    await registrar_evento(
+        db,
+        "usuario.senha_redefinida",
+        ator=usuario_autorizado,
+        alvo_id=usuario.id,
+        detalhe="redefinição pelo administrador",
+    )
+    await publicar_evento(
+        "usuario.senha_redefinida",
+        {"usuario_id": str(usuario.id), "origem": "admin"},
+    )
     return UsuarioOut.model_validate(usuario)
+
+
+@router.delete("/usuarios/{usuario_id}", response_model=MensagemSaida)
+async def excluir_usuario(
+    usuario_id: uuid.UUID,
+    usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> MensagemSaida:
+    usuario = (
+        await db.execute(select(Usuario).where(Usuario.id == usuario_id))
+    ).scalar_one_or_none()
+    if usuario is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuário não encontrado.",
+        )
+    if usuario.id == usuario_autorizado.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Você não pode excluir a sua própria conta.",
+        )
+    if usuario.perfil == PerfilUsuario.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Contas de administrador não podem ser excluídas pela API.",
+        )
+
+    perfil = usuario.perfil.value
+    await db.delete(usuario)
+    await db.commit()
+    await revogar_todos_refresh_usuario(str(usuario_id))
+
+    await registrar_evento(
+        db, "usuario.excluido", ator=usuario_autorizado, alvo_id=usuario_id
+    )
+    await publicar_evento(
+        "usuario.excluido",
+        {"usuario_id": str(usuario_id), "perfil": perfil},
+    )
+    return MensagemSaida(mensagem="Usuário excluído.")
 
 
 @router.post("/login", response_model=SessaoOut)
 async def login(
     dados: LoginIn,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> SessaoOut:
     email = dados.email.lower()
+    await verificar_limite(f"login:{email}:{ip_do_cliente(request)}")
     usuario = (
         await db.execute(select(Usuario).where(Usuario.email == email))
     ).scalar_one_or_none()
@@ -195,7 +352,19 @@ async def login(
         str(usuario.id),
         ttl_segundos=settings.jwt_refresh_token_expire_days * 24 * 60 * 60,
     )
+
+    await registrar_evento(
+        db,
+        "usuario.login",
+        ator=usuario,
+        ip=ip_do_cliente(request),
+    )
+    await publicar_evento(
+        "usuario.login",
+        {"usuario_id": str(usuario.id), "perfil": usuario.perfil.value},
+    )
     return _para_sessao_out(usuario, access, vida_segundos, refresh)
+
 
 def _gerar_token_servico() -> str:
     agora = datetime.now(timezone.utc)
@@ -260,7 +429,7 @@ async def primeiro_acesso_paciente(
 
     itens = resp.json().get("items", [])
     paciente_ficha = next(
-        (p for p in itens if str(p.get("cpf", "")).replace(".", "").replace("-", "") == dados.cpf),
+        (p for p in itens if _somente_digitos(p.get("cpf")) == dados.cpf),
         None,
     )
 
@@ -390,11 +559,7 @@ async def autocadastro_paciente(
 
     itens = resp_busca.json().get("items", [])
     paciente_existente = next(
-        (
-            p
-            for p in itens
-            if str(p.get("cpf", "")).replace(".", "").replace("-", "") == dados.cpf
-        ),
+        (p for p in itens if _somente_digitos(p.get("cpf")) == dados.cpf),
         None,
     )
 
@@ -514,12 +679,14 @@ async def atualizar_meu_perfil(
         )
 
     alterou = False
+    alterou_email = False
 
     if dados.email is not None:
         novo_email = dados.email.strip().lower()
         if novo_email and novo_email != usuario.email:
             usuario.email = novo_email
             alterou = True
+            alterou_email = True
 
     trocou_senha = False
     if dados.nova_senha is not None and dados.nova_senha.strip():
@@ -553,6 +720,26 @@ async def atualizar_meu_perfil(
 
     if trocou_senha:
         await revogar_todos_refresh_usuario(str(usuario.id))
+        await registrar_evento(
+            db,
+            "usuario.senha_redefinida",
+            ator=usuario,
+            alvo_id=usuario.id,
+            detalhe="alteração pelo próprio usuário",
+        )
+        await publicar_evento(
+            "usuario.senha_redefinida",
+            {"usuario_id": str(usuario.id), "origem": "proprio_usuario"},
+        )
+
+    if alterou_email:
+        await publicar_evento(
+            "usuario.atualizado",
+            {
+                "usuario_id": str(usuario.id),
+                "campos": {"email": usuario.email},
+            },
+        )
 
     access, _jti, vida_segundos = criar_token_acesso(usuario)
     refresh = gerar_refresh_token()
@@ -572,7 +759,6 @@ async def validar_token(
         id=usuario.id,
         perfil=usuario.perfil,
         status=usuario.status,
-        permissao_especial=usuario.permissao_especial,
     )
 
 
@@ -632,5 +818,20 @@ async def renovar_sessao(
         ttl_segundos=settings.jwt_refresh_token_expire_days * 24 * 60 * 60,
     )
     return _para_sessao_out(usuario, access, vida_segundos, novo_refresh)
+
+
+@router.get("/auditoria", response_model=list[AuditoriaEventoOut])
+async def consultar_auditoria(
+    acao: str | None = Query(default=None),
+    limite: int = Query(default=100, ge=1, le=500),
+    usuario_autorizado: Usuario = Depends(exigir_perfil(PerfilUsuario.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> list[AuditoriaEventoOut]:
+    consulta = select(AuditoriaEvento)
+    if acao:
+        consulta = consulta.where(AuditoriaEvento.acao == acao)
+    consulta = consulta.order_by(AuditoriaEvento.criado_em.desc()).limit(limite)
+    eventos = (await db.execute(consulta)).scalars().all()
+    return [AuditoriaEventoOut.model_validate(e) for e in eventos]
 
 

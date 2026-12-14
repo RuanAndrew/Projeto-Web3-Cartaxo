@@ -5,26 +5,45 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from src.application.sincronizacao import processar_evento_usuario
 from src.core.config import settings
 from src.api.routers import auth
 from src.infrastructure.cache import redis_client
+from src.infrastructure.consumidor import eventos_habilitados, iniciar_consumidor
 from src.infrastructure.database import SessionLocal, engine
 from src.infrastructure.seeds import seed_admin, seed_usuarios_genericos
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    try:
-        if await seed_admin():
-            print("[startup] ADMIN inicial criado")
-        criadas = await seed_usuarios_genericos()
-        if criadas:
-            print(f"[startup] {criadas} conta(s) genérica(s) de perfil criada(s)")
-    except Exception as erro:
-        print(f"[aviso] seed dos usuários iniciais não executado: {erro}")
+    conexao_consumidor = None
+    if not settings.em_desenvolvimento:
+        print(
+            f"[startup] ambiente '{settings.environment}': seeds de contas de "
+            "teste desativados"
+        )
+    else:
+        try:
+            if await seed_admin():
+                print("[startup] ADMIN inicial criado")
+            criadas = await seed_usuarios_genericos()
+            if criadas:
+                print(f"[startup] {criadas} conta(s) genérica(s) de perfil criada(s)")
+        except Exception as erro:
+            print(f"[aviso] seed dos usuários iniciais não executado: {erro}")
+
+    if eventos_habilitados():
+        try:
+            conexao_consumidor = await iniciar_consumidor(
+                processar_evento_usuario
+            )
+        except Exception as erro:
+            print(f"[aviso] consumidor de eventos não iniciado: {erro}")
 
     yield
 
+    if conexao_consumidor is not None:
+        await conexao_consumidor.close()
     await engine.dispose()
     await redis_client.aclose()
 

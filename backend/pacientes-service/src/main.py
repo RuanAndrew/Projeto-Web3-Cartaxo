@@ -1,6 +1,12 @@
 import logging
+from contextlib import asynccontextmanager
 from uuid import UUID
 from .auth import admin_only, admin_staff, current_user, service_only
+from .consumidor import (
+    eventos_habilitados,
+    iniciar_consumidor,
+    processar_evento_usuario,
+)
 from .config import get_db
 from .repository import PacienteRepository
 from .schemas import PaginaPacientes, PacienteCreate, PacienteOut, PacienteUpdate
@@ -12,7 +18,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 logging.basicConfig(level=logging.INFO)
-app = FastAPI(title="Microsserviço de Pacientes", version="1.0.0")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    conexao = None
+    if eventos_habilitados():
+        try:
+            conexao = await iniciar_consumidor(processar_evento_usuario)
+        except Exception as erro:
+            print(f"[aviso] consumidor de eventos não iniciado: {erro}")
+    yield
+    if conexao is not None:
+        await conexao.close()
+
+
+app = FastAPI(
+    title="Microsserviço de Pacientes", version="1.0.0", lifespan=lifespan
+)
 
 @app.get("/health")
 async def health(): return {"status": "ok", "servico": "pacientes"}
@@ -61,6 +84,10 @@ async def update_patient(paciente_id: UUID, data: PacienteUpdate, db: AsyncSessi
 @app.patch("/api/v1/pacientes/{paciente_id}/inativar", response_model=PacienteOut)
 async def deactivate(paciente_id: UUID, db: AsyncSession = Depends(get_db), user=Depends(admin_only)):
     return await PacienteService(db).deactivate(paciente_id, str(user["user_id"]))
+
+@app.patch("/api/v1/pacientes/{paciente_id}/reativar", response_model=PacienteOut)
+async def reactivate(paciente_id: UUID, db: AsyncSession = Depends(get_db), user=Depends(admin_only)):
+    return await PacienteService(db).reactivate(paciente_id, str(user["user_id"]))
 
 @app.get("/api/v1/pacientes/by-user/{user_account_id}", response_model=PacienteOut)
 async def by_user(user_account_id: UUID, db: AsyncSession = Depends(get_db), _=Depends(service_only)):

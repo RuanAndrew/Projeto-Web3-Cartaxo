@@ -5,11 +5,11 @@ import Btn from "../../components/Btn.jsx";
 import { useToast } from "../../components/ToastProvider.jsx";
 import {
   alterarStatusUsuario,
+  excluirUsuario,
   listarUsuarios,
   redefinirSenhaUsuario,
 } from "../../services/autenticacao.js";
 import {
-  alterarStatusProfissional,
   criarEspecialidade,
   definirEspecialidadesProfissional,
   listarEspecialidades,
@@ -217,26 +217,31 @@ export default function ListaUsuariosAdmin() {
       setUsuarios((atuais) =>
         atuais.map((item) => (item.id === usuario.id ? atualizado : item))
       );
-      if (usuario.perfil === "PROFISSIONAL") {
-        const profVinculado = mapaProfPorUsuarioId.get(usuario.id);
-        if (profVinculado) {
-          alterarStatusProfissional(
-            profVinculado.id,
-            novoStatus === "ATIVO"
-          )
-            .then((pAt) => {
-              setProfissionais((atuais) =>
-                atuais.map((p) => (p.id === pAt.id ? pAt : p))
-              );
-            })
-            .catch(() => {});
-        }
-      }
       showToast(
         `Conta de ${usuario.nome} marcada como ${novoStatus.toLowerCase()}.`
       );
     } catch (err) {
       showToast(err.message || "Erro ao alterar situação do usuário.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleExcluir(usuario) {
+    if (
+      !window.confirm(
+        `Excluir definitivamente a conta de ${usuario.nome}? Esta ação não pode ser desfeita.`
+      )
+    ) {
+      return;
+    }
+    setBusyId(usuario.id);
+    try {
+      await excluirUsuario(usuario.id);
+      setUsuarios((atuais) => atuais.filter((item) => item.id !== usuario.id));
+      showToast(`Conta de ${usuario.nome} excluída definitivamente.`);
+    } catch (err) {
+      showToast(err.message || "Erro ao excluir usuário.");
     } finally {
       setBusyId(null);
     }
@@ -589,6 +594,16 @@ export default function ListaUsuariosAdmin() {
                             >
                               {u.status === "ATIVO" ? "Inativar" : "Reativar"}
                             </button>
+                            {u.perfil !== "ADMIN" && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-danger"
+                                disabled={busyId === u.id}
+                                onClick={() => handleExcluir(u)}
+                              >
+                                Excluir
+                              </button>
+                            )}
                           </div>
                         )}
                       </td>

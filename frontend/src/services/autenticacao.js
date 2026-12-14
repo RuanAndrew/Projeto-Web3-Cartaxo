@@ -183,6 +183,12 @@ export async function redefinirSenhaUsuario(usuarioId, senha) {
   });
 }
 
+export async function excluirUsuario(usuarioId) {
+  return requestAutenticado(`/auth/usuarios/${usuarioId}`, {
+    method: "DELETE",
+  });
+}
+
 export async function atualizarMeusDadosAcesso({
   email,
   senhaAtual,

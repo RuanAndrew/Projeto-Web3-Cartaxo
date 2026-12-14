@@ -106,7 +106,7 @@ Os testes de integração usam um **banco próprio** (`documentos_test`) e um **
 
 ### 5.1. Criar a função que gera tokens de teste
 
-Ainda não existe login real (o `auth-service` está vazio). Por isso o sistema aceita um token JWT gerado com a chave do ambiente. Cole esta função no PowerShell (ela vale só para a janela atual):
+O login já é real (`auth-service` com JWT). Para chamadas manuais à API você pode entrar pelo frontend ou gerar um token de teste com a chave do ambiente. Cole esta função no PowerShell (ela vale só para a janela atual):
 
 ```powershell
 function Novo-Token($id, $papel) {
@@ -149,33 +149,16 @@ O link do passo 4 abre o PDF no navegador e **expira em 2 minutos**.
 
 ## 6. Ver a tela "Minhas receitas" no navegador
 
-A tela precisa de um token de paciente. Em desenvolvimento ele vem de um arquivo local.
+O login é real e o sistema identifica o perfil automaticamente a partir das credenciais.
 
-1. Gere o token (use o **mesmo id** do `paciente_id` da receita, no exemplo, 1) e copie:
+1. Suba a stack completa: `docker compose up -d --build`
+2. Abra http://localhost:5173
+3. Entre como **Paciente** com a conta de seed `paciente@clinica.dev` / `paciente123`
+   (ou crie uma conta em "Criar conta como paciente").
+4. Clique em **Minhas receitas**: a receita liberada deve aparecer na lista e o botão
+   **Abrir** exibe o PDF em outra aba.
 
-   ```powershell
-   Novo-Token 1 paciente | Set-Clipboard
-   ```
-
-2. Crie o arquivo **`frontend\.env.local`** (nome exato, com o ponto no início) com **uma única linha**, sem aspas e sem espaços ao redor do `=`:
-
-   ```
-   VITE_DEV_TOKEN=cole_o_token_aqui
-   ```
-
-   > Dica: `Copy-Item frontend\.env.local.example frontend\.env.local` cria o arquivo a partir do modelo. Edite o **`.env.local`**, não o `.env.local.example`.
-
-3. Reinicie o frontend (o Vite só lê esse arquivo ao iniciar):
-
-   ```powershell
-   docker compose restart frontend
-   ```
-
-4. Abra http://localhost:5173 (use **Ctrl+F5** para recarregar sem cache), entre como **Paciente** com qualquer e-mail e senha (o login ainda é demonstrativo) e clique em **Minhas receitas**.
-
-5. A receita liberada deve aparecer na lista. O botão **Abrir** abre o PDF em outra aba.
-
-**Segurança:** o `.env.local` é só para desenvolvimento, não deve ser versionado e deve conter apenas tokens de teste.
+Não é mais necessário `VITE_DEV_TOKEN` nem `frontend/.env.local` para navegar.
 
 ---
 

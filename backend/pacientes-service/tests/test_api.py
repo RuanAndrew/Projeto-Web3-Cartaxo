@@ -30,6 +30,8 @@ async def test_crud_http(monkeypatch):
             record.update(data.model_dump(exclude_unset=True)); return record
         async def deactivate(self, patient_id, actor):
             record["ativo"] = False; return record
+        async def reactivate(self, patient_id, actor):
+            record["ativo"] = True; return record
     class FakeRepository:
         def __init__(self, db): pass
         async def list(self, busca, ativo, page, limit): return ([record], 1)
@@ -53,5 +55,7 @@ async def test_crud_http(monkeypatch):
             assert detail.status_code == 200
             inactive = await client.patch(f"/api/v1/pacientes/{patient_id}/inativar")
             assert inactive.status_code == 200 and inactive.json()["ativo"] is False
+            reactivated = await client.patch(f"/api/v1/pacientes/{patient_id}/reativar")
+            assert reactivated.status_code == 200 and reactivated.json()["ativo"] is True
     finally:
         app.dependency_overrides.clear()

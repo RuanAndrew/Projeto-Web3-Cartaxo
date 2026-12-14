@@ -27,7 +27,6 @@ def criar_token_acesso(usuario: Any) -> tuple[str, str, int]:
     claims = {
         "sub": str(usuario.id),
         "perfil": usuario.perfil.value,
-        "permissao_especial": bool(usuario.permissao_especial),
         "jti": jti,
         "iat": agora,
         "exp": expira_em,

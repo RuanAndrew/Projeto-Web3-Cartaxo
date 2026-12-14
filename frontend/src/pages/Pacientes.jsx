@@ -347,13 +347,30 @@ export function Pacientes() {
     }
   }
 
-  async function deactivate(id) {
+  async function deactivate(patient) {
     if (!window.confirm("Deseja realmente inativar este cadastro?")) return;
     setError("");
     setSuccessMsg("");
     try {
-      await api(`/${id}/inativar`, { method: "PATCH" });
-      setSuccessMsg("Cadastro do paciente inativado.");
+      await api(`/${patient.id}/inativar`, { method: "PATCH" });
+      setSuccessMsg(
+        "Cadastro do paciente inativado. A conta de acesso é bloqueada automaticamente."
+      );
+      await queryClient.invalidateQueries({ queryKey: ["pacientes"] });
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function reactivate(patient) {
+    if (!window.confirm("Deseja realmente reativar este cadastro?")) return;
+    setError("");
+    setSuccessMsg("");
+    try {
+      await api(`/${patient.id}/reativar`, { method: "PATCH" });
+      setSuccessMsg(
+        "Cadastro do paciente reativado. O acesso ao portal é restaurado automaticamente."
+      );
       await queryClient.invalidateQueries({ queryKey: ["pacientes"] });
     } catch (e) {
       setError(e.message);
@@ -786,13 +803,21 @@ export function Pacientes() {
                       >
                         Editar
                       </button>
-                      {p.ativo && (
+                      {p.ativo ? (
                         <button
                           type="button"
                           className="btn btn-sm btn-danger"
-                          onClick={() => deactivate(p.id)}
+                          onClick={() => deactivate(p)}
                         >
                           Inativar
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-secondary"
+                          onClick={() => reactivate(p)}
+                        >
+                          Reativar
                         </button>
                       )}
                     </div>
