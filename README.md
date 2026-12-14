@@ -16,7 +16,6 @@ Na raiz do repositório:
 ```bash
 docker compose up -d --build
 ```
-*(Caso queira subir apenas o microsserviço de pacientes isoladamente, utilize `docker compose up --build pacientes-db pacientes-service api-gateway` e consulte [backend/pacientes-service/README.md](backend/pacientes-service/README.md) para detalhes de configuração, autorização e testes.)*
 #### 2. Frontend
 Em outro terminal, acesse a pasta `frontend`, instale as dependências e inicie o servidor de desenvolvimento:
 ```bash
@@ -89,11 +88,3 @@ O ciclo de desenvolvimento segue os seguintes princípios:
 - **Revisão de Código**: Nenhuma alteração é mesclada sem um Pull Request aprovado e commits seguindo o padrão Conventional Commits.
 - **Padrões de Projeto**: Escrita baseada em Clean Code e princípios SOLID para garantir um sistema modular e testável.
 - **Gestão Ágil**: Acompanhamento de backlog e entregas utilizando quadros Kanban no GitHub Projects, aplicando também cerimônias e técnicas do framework Scrum.
-### Como contribuir e enviar commits
-```bash
-git checkout main
-git pull origin main
-git add README.md
-git commit -m "docs: atualiza README com instrucoes do chat OrientaSaude"
-git push origin main
-```
