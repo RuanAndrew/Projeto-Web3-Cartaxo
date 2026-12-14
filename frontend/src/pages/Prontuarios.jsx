@@ -757,22 +757,11 @@ export default function Prontuarios() {
       <Card className="doctor-schedule-board records-scalable-card">
         {/* CABEÇALHO PADRONIZADO COM A TELA DE AGENDAMENTO */}
         <header className="doctor-schedule-board-header records-scalable-header">
-          <div className="doctor-schedule-title-row">
-            <div>
-              <h2 className="card-title">Prontuários de Pacientes</h2>
-            </div>
-
+          {searchingServer && (
             <div className="records-header-badges">
-              {searchingServer && (
-                <span className="records-sync-pill">Sincronizando base...</span>
-              )}
-              <span className="records-count-badge">
-                {serverTotal > allPatients.length
-                  ? `${totalFiltered} exibido(s) de ${serverTotal}`
-                  : `${totalFiltered} paciente(s)`}
-              </span>
+              <span className="records-sync-pill">Sincronizando base...</span>
             </div>
-          </div>
+          )}
 
           {/* BARRA DE BUSCA E FILTROS ESCALÁVEIS (PARA 100K+ PACIENTES E DEZENAS DE ESPECIALIDADES) */}
           <div className="records-scalable-filters-grid">

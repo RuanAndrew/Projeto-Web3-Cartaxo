@@ -855,35 +855,24 @@ export default function AgendaConfigAdmin() {
       <section className="schedule-panel">
         <header
           className="schedule-panel-header"
-          style={{ alignItems: "center", justifyContent: "space-between" }}
+          style={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "14px 20px",
+          }}
         >
           <div
             className="schedule-panel-header-main"
             style={{ alignItems: "center" }}
           >
-            <span
-              className="schedule-panel-icon schedule-panel-icon-blue"
-              aria-hidden="true"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <polyline points="12 7 12 12 15.5 14" />
-              </svg>
-            </span>
-            <h2 className="card-title" style={{ margin: 0 }}>
-              Agendar consulta
-            </h2>
-            {profissionalAtual && (
+            {profissionalAtual ? (
               <span className="schedule-header-badge schedule-badge-active">
-                {agendamentosDoMedico.length} consulta(s) ·{" "}
-                {profissionalAtual.nome}
+                Agenda de {profissionalAtual.nome} ·{" "}
+                {agendamentosDoMedico.length} consulta(s)
+              </span>
+            ) : (
+              <span className="schedule-header-badge schedule-badge-neutral">
+                Selecione um profissional abaixo
               </span>
             )}
           </div>

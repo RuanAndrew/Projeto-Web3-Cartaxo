@@ -268,22 +268,6 @@ export default function CadastroUsuariosAdmin() {
     <div className="page-stack">
       <section className="card">
         <header className="doctor-schedule-board-header">
-          <div className="doctor-schedule-title-row">
-            <div>
-              <h2 className="card-title">Cadastrar Novo Usuário</h2>
-            </div>
-
-            <div className="doctor-board-header-right">
-              <Btn
-                variant="outline"
-                size="sm"
-                onClick={() => navigate("/admin/usuarios")}
-              >
-                Ver Lista de Usuários →
-              </Btn>
-            </div>
-          </div>
-
           {/* ABAS DE SELEÇÃO DO PERFIL A SER CADASTRADO (MÉDICO | ATENDENTE | PACIENTE) */}
           <div className="admin-user-role-tabs" role="tablist">
             {PERFIS_CADASTRO.map((item) => {

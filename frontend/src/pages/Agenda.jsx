@@ -1787,15 +1787,9 @@ export default function Agenda() {
                 <button
                   type="button"
                   className="btn btn-sm btn-outline"
-                  onClick={() =>
-                    navigate(
-                      otherDaysCounts.future > 0
-                        ? "/historico?aba=futuro"
-                        : "/historico?aba=historico"
-                    )
-                  }
+                  onClick={() => navigate("/historico")}
                 >
-                  📅 Ver consultas ({otherDaysCounts.total})
+                  📅 Consultas
                 </button>
                 <span className="records-count-badge">
                   {visibleAppointments.length} atendimento(s) hoje
@@ -1874,7 +1868,6 @@ export default function Agenda() {
             </div>
           ) : visibleAppointments.length === 0 ? (
             <div className="empty-state">
-              <span className="empty-state-icon">📅</span>
               <strong>
                 {todayAppointments.length === 0
                   ? `Nenhum paciente agendado para hoje (${formatDateShort(
@@ -1882,13 +1875,8 @@ export default function Agenda() {
                     )})`
                   : "Nenhum paciente nesta visualização"}
               </strong>
-              <p>
-                {todayAppointments.length === 0
-                  ? "A fila de hoje está livre. Você pode marcar uma consulta para hoje ou consultar o histórico e os agendamentos futuros."
-                  : "Não há atendimentos de hoje correspondentes ao filtro selecionado."}
-              </p>
-              <div className="doctor-empty-actions-row">
-                {(query || filter !== "Todas") && todayAppointments.length > 0 && (
+              {(query || filter !== "Todas") && todayAppointments.length > 0 && (
+                <div className="doctor-empty-actions-row">
                   <Btn
                     variant="secondary"
                     size="sm"
@@ -1899,28 +1887,8 @@ export default function Agenda() {
                   >
                     Mostrar todos de hoje
                   </Btn>
-                )}
-
-                {otherDaysCounts.past > 0 && (
-                  <Btn
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigate("/historico?aba=historico")}
-                  >
-                    🕘 Ver histórico ({otherDaysCounts.past})
-                  </Btn>
-                )}
-
-                {otherDaysCounts.future > 0 && (
-                  <Btn
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigate("/historico?aba=futuro")}
-                  >
-                    📅 Ver consultas futuras ({otherDaysCounts.future})
-                  </Btn>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="doctor-patient-stack">

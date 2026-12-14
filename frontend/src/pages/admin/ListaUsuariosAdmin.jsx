@@ -314,40 +314,6 @@ export default function ListaUsuariosAdmin() {
       <section className="card">
         <header className="doctor-schedule-board-header">
           <div className="doctor-schedule-title-row">
-            <div className="records-directory-title-group">
-              <h2 className="card-title">Usuários Cadastrados</h2>
-              <span className="records-count-badge">
-                {usuariosFiltrados.length} de {contadores.TOTAL} usuário(s)
-              </span>
-            </div>
-
-            <div className="doctor-board-header-right">
-              <Btn
-                variant="primary"
-                size="sm"
-                onClick={() => navigate("/admin/cadastro")}
-              >
-                ＋ Novo Usuário
-              </Btn>
-            </div>
-          </div>
-
-          <div className="history-kpi-bar">
-            <span className="calendar-summary-chip calendar-summary-chip-confirmed">
-              Profissionais de Saúde: {contadores.PROFISSIONAL}
-            </span>
-            <span className="calendar-summary-chip calendar-summary-chip-completed">
-              Atendentes: {contadores.ATENDENTE}
-            </span>
-            <span className="calendar-summary-chip calendar-summary-chip-noshow">
-              Pacientes: {contadores.PACIENTE}
-            </span>
-            <span className="calendar-summary-chip">
-              Administradores: {contadores.ADMIN}
-            </span>
-          </div>
-
-          <div className="doctor-schedule-controls">
             <div
               className="records-specialty-pills"
               role="group"
@@ -365,6 +331,34 @@ export default function ListaUsuariosAdmin() {
                   {item.label}
                 </button>
               ))}
+            </div>
+
+            <Btn
+              variant="primary"
+              size="sm"
+              onClick={() => navigate("/admin/cadastro")}
+            >
+              ＋ Novo Usuário
+            </Btn>
+          </div>
+
+          <div className="doctor-schedule-controls">
+            <div className="history-kpi-bar">
+              <span className="records-count-badge">
+                {usuariosFiltrados.length} de {contadores.TOTAL}
+              </span>
+              <span className="calendar-summary-chip calendar-summary-chip-confirmed">
+                Profissionais: {contadores.PROFISSIONAL}
+              </span>
+              <span className="calendar-summary-chip calendar-summary-chip-completed">
+                Atendentes: {contadores.ATENDENTE}
+              </span>
+              <span className="calendar-summary-chip calendar-summary-chip-noshow">
+                Pacientes: {contadores.PACIENTE}
+              </span>
+              <span className="calendar-summary-chip">
+                Admin: {contadores.ADMIN}
+              </span>
             </div>
 
             <div className="history-filters-right">

@@ -570,55 +570,53 @@ export default function HistoricoAgenda() {
     <div className="page-stack doctor-calendar-page">
       <section className="card doctor-calendar-card">
         <header className="doctor-calendar-header">
-          <div className="doctor-calendar-title-row">
+          <div className="doctor-calendar-filters-bar">
             <div className="records-directory-title-group">
-              <h2 className="card-title">Consultas</h2>
+              <div
+                className="records-specialty-pills"
+                role="group"
+                aria-label="Filtrar consultas por status"
+              >
+                {FILTROS_STATUS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={`records-filter-pill ${
+                      filtroStatus === f.id ? "records-filter-pill-active" : ""
+                    }`}
+                    onClick={() => setFiltroStatus(f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
               <span className="records-count-badge">
                 {resumoMes.total} no mês
               </span>
             </div>
 
-            <Btn
-              variant="secondary"
-              size="sm"
-              onClick={() => navigate("/agenda")}
-            >
-              ← Voltar para Agenda
-            </Btn>
-          </div>
+            <div className="history-filters-right">
+              <label className="search-field doctor-calendar-search">
+                <span className="search-symbol" aria-hidden="true">
+                  ⌕
+                </span>
+                <input
+                  type="search"
+                  aria-label="Buscar paciente no calendário"
+                  placeholder="Buscar paciente..."
+                  value={buscaPaciente}
+                  onChange={(e) => setBuscaPaciente(e.target.value)}
+                />
+              </label>
 
-          <div className="doctor-calendar-filters-bar">
-            <div
-              className="records-specialty-pills"
-              role="group"
-              aria-label="Filtrar consultas por status"
-            >
-              {FILTROS_STATUS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={`records-filter-pill ${
-                    filtroStatus === f.id ? "records-filter-pill-active" : ""
-                  }`}
-                  onClick={() => setFiltroStatus(f.id)}
-                >
-                  {f.label}
-                </button>
-              ))}
+              <Btn
+                variant="secondary"
+                size="sm"
+                onClick={() => navigate("/agenda")}
+              >
+                ← Agenda
+              </Btn>
             </div>
-
-            <label className="search-field doctor-calendar-search">
-              <span className="search-symbol" aria-hidden="true">
-                ⌕
-              </span>
-              <input
-                type="search"
-                aria-label="Buscar paciente no calendário"
-                placeholder="Buscar paciente..."
-                value={buscaPaciente}
-                onChange={(e) => setBuscaPaciente(e.target.value)}
-              />
-            </label>
           </div>
         </header>
 
