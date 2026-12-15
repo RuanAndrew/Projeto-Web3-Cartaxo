@@ -1,3 +1,4 @@
+
 name: CI/CD
 
 on:
@@ -19,12 +20,22 @@ jobs:
   compose-config:
     name: Validar Docker Compose
     runs-on: ubuntu-latest
+    env:
+      GROQ_API_KEY: ci-placeholder
+      JWT_SECRET_KEY: ci-placeholder
     steps:
       - name: Baixar o código
         uses: actions/checkout@v4
 
-      - name: Validar configuração
-        run: docker compose config --quiet
+      - name: Validar Compose de desenvolvimento
+        run: docker compose -f docker-compose.yml config --quiet
+
+      - name: Validar Compose de produção
+        run: |
+          docker compose \
+            -f docker-compose.yml \
+            -f compose.prod.yml \
+            config --quiet
 
   frontend:
     name: Build do frontend
@@ -223,6 +234,8 @@ jobs:
             context: backend/ms-profissionais
           - service: frontend
             context: frontend
+          - service: orienta-rag
+            context: backend/orienta-saude-rag
     steps:
       - name: Baixar o código
         uses: actions/checkout@v4
