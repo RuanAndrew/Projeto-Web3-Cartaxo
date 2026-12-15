@@ -227,3 +227,7 @@ node_modules/
 
 .env.local
 *.local
+
+.terraform/
+
+*.sqlite3

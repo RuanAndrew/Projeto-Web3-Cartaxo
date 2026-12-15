@@ -1,0 +1,16 @@
+# Exemplo de configuração para AWS Academy Learner Lab.
+# Ajuste os valores conforme os recursos existentes na sua conta.
+
+aws_region   = "us-east-1"
+project_name = "clinica-multiprofissional"
+environment  = "academic-demo"
+
+instance_name = "clinica-demo"
+instance_type = "t3.large"
+
+key_name             = "vockey"
+iam_instance_profile = "LabInstanceProfile"
+
+# IDs da infraestrutura existente na sua conta:
+security_group_ids = ["sg-04bf0844ed23f9e23"]
+vpc_id             = "vpc-011b80b21d48aa6aa"
