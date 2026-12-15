@@ -83,7 +83,7 @@ Para habilitar o funcionamento completo do chat integrado na interface (`ChatOri
 | IA / Assistente Virtual | Python, FastAPI, RAG ([orienta-saude-rag](https://github.com/mahsalves/orienta-saude-rag)) |
 | Bancos de Dados | PostgreSQL (uma instância por serviço) |
 | Cache e Sessão | Redis |
-| Infraestrutura e Cloud | Docker, Docker Compose, AWS (EC2, S3) |
+| Infraestrutura e Cloud | Docker, Docker Compose |
 | Observabilidade | Prometheus, Grafana, OpenTelemetry |
 | CI/CD e Qualidade | GitHub Actions, Pytest |
 
@@ -112,3 +112,5 @@ O ciclo de desenvolvimento segue os seguintes princípios:
 - **Revisão de Código**: Nenhuma alteração é mesclada sem um Pull Request aprovado e commits seguindo o padrão Conventional Commits.
 - **Padrões de Projeto**: Escrita baseada em Clean Code e princípios SOLID para garantir um sistema modular e testável.
 - **Gestão Ágil**: Acompanhamento de backlog e entregas utilizando quadros Kanban no GitHub Projects, aplicando também cerimônias e técnicas do framework Scrum.
+
+**Link para apresentação:**  https://docs.google.com/presentation/d/1Q2O5XkznaLyYuNdKp9c64o7jujm8oJLBRGWx-KrRNWo/edit?usp=sharing 
