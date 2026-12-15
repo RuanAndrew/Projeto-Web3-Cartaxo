@@ -569,7 +569,10 @@ export default function AgendaCalendarioAdmin() {
   const slotsOcupadosNoDiaSelecionado = useMemo(() => {
     const ocupados = new Set();
     const ativosDoDia = itensDoDiaSelecionado.filter(
-      (s) => s.statusKey !== "cancelled" && s.statusKey !== "noshow"
+      (s) =>
+        s.tipo === "CONSULTA" &&
+        s.statusKey !== "cancelled" &&
+        s.statusKey !== "noshow"
     );
     for (const item of catalogoComercial) {
       const iniNovo = horarioParaMinutos(item.inicio);
