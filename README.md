@@ -83,7 +83,7 @@ Para habilitar o funcionamento completo do chat integrado na interface (`ChatOri
 | IA / Assistente Virtual | Python, FastAPI, RAG ([orienta-saude-rag](https://github.com/mahsalves/orienta-saude-rag)) |
 | Bancos de Dados | PostgreSQL (uma instância por serviço) |
 | Cache e Sessão | Redis |
-| Infraestrutura e Cloud | Docker, Docker Compose, AWS (EC2, S3) |
+| Infraestrutura e Cloud | Docker, Docker Compose |
 | Observabilidade | Prometheus, Grafana, OpenTelemetry |
 | CI/CD e Qualidade | GitHub Actions, Pytest |
 
