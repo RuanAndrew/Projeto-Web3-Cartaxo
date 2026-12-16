@@ -96,6 +96,8 @@ services:
     depends_on:
       - api-gateway
       - ms-profissionais
+    networks:
+      - clinica-net
 
   frontend:
     image: ghcr.io/ruanandrew/projeto-web3-cartaxo-frontend:${IMAGE_TAG:-latest}

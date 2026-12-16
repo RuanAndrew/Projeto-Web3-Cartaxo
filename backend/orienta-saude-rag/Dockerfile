@@ -15,24 +15,20 @@ RUN apt-get update && \
         tzdata && \
     rm -rf /var/lib/apt/lists/*
 
-# Dependências Python
 COPY requirements.txt .
 
 RUN python -m pip install --no-cache-dir --upgrade pip && \
     python -m pip install --no-cache-dir -r requirements.txt
 
-# Código da API e agente
 COPY src/ ./src/
 
-# Documentos e histórico
 COPY data/ ./data/
 
-# Base vetorial persistida
-COPY chroma_db/ ./chroma_db/
-
-# Baixa o modelo de embeddings durante a construção da imagem.
-# Evita depender de um download na primeira requisição.
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')"
+
+RUN mkdir -p chroma_db && python src/ingestion.py
+
+RUN python -c "import chromadb; c = chromadb.PersistentClient(path='chroma_db'); col = c.get_collection(name='telecondutas_sus'); total = col.count(); print(f'Coleção telecondutas_sus: {total} documentos'); assert total > 0, 'Coleção vazia'"
 
 EXPOSE 8010
 
