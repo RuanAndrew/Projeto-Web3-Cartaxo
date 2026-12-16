@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
+from zoneinfo import ZoneInfo
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -579,7 +580,7 @@ async def test_ocupados_com_filtro_data_e_404_inexistente(client: AsyncClient):
     )
     assert criado.status_code == 201
 
-    dia_str = data_alvo.date().isoformat()
+    dia_str = data_alvo.astimezone(ZoneInfo("America/Fortaleza")).date().isoformat()
     ocupados = await client.get(
         f"/agendamentos/profissionais/{prof_id}/ocupados",
         params={"data": dia_str},

@@ -255,6 +255,11 @@ async def alterar_prescricao(
 ):
     """Altera a frequencia ou inativa/reativa. Nao ha exclusao (preserva o historico)."""
     prescricao = await _obter_prescricao(db, prescricao_id)
+    if prescricao.profissional_id != usuario.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Somente o profissional responsável pode alterar esta prescrição."
+        )
     exercicio = await db.get(Exercicio, prescricao.exercicio_id)
     if exercicio is not None:
         await _validar_especialidade_exercicio(exercicio, usuario.token, usuario.id)
@@ -278,6 +283,11 @@ async def excluir_prescricao(
 ):
     """Permite ao profissional responsável excluir a prescrição do paciente."""
     prescricao = await _obter_prescricao(db, prescricao_id)
+    if prescricao.profissional_id != usuario.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Somente o profissional responsável pode excluir esta prescrição."
+        )
     exercicio = await db.get(Exercicio, prescricao.exercicio_id)
     if exercicio is not None:
         await _validar_especialidade_exercicio(exercicio, usuario.token, usuario.id)
