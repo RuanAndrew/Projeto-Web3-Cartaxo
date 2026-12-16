@@ -1,5 +1,16 @@
 # Sistema de Gestão para Clínica Multiprofissional
 
+> [!IMPORTANT]
+> **Aplicação disponível para demonstração**
+>
+> A aplicação está publicada na AWS e pode ser acessada pelo endereço:
+>
+> **[http://54.145.207.146](http://54.145.207.146)**
+>
+> **Aviso sobre o OrientaSaúde (Chatbot/RAG):** O assistente virtual OrientaSaúde está temporariamente indisponível na versão publicada. Estamos trabalhando na resolução desse problema. Essa limitação não impede o acesso nem a utilização das demais funcionalidades do sistema, que permanecem disponíveis para demonstração e avaliação.
+>
+> **Observação:** O ambiente está hospedado no AWS Academy Learner Lab e sua disponibilidade está sujeita ao período de funcionamento do laboratório.
+
 ### Sobre o projeto
 O sistema é uma plataforma web de gestão para uma clínica de múltiplas especialidades, desenvolvida com arquitetura de microsserviços. Seu objetivo é centralizar o cadastro de pacientes e profissionais de saúde, o agendamento de consultas, o gerenciamento de prontuários eletrônicos e o acompanhamento dos tratamentos.
 
