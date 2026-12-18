@@ -11,6 +11,20 @@
 >
 > **Observação:** O ambiente está hospedado no AWS Academy Learner Lab e sua disponibilidade está sujeita ao período de funcionamento do laboratório.
 
+### Credenciais de acesso para testes
+
+Utilize os perfis abaixo para testar a aplicação (tanto na versão publicada em **[http://54.145.207.146](http://54.145.207.146)** quanto localmente em `http://localhost:5173`):
+
+| Perfil | E-mail | Senha |
+| :--- | :--- | :--- |
+| Administrador | `admin@clinica.dev` | `admin123` |
+| Médico / Profissional | `profissional@clinica.dev` | `prof123` |
+| Atendente / Recepção | `atendente@clinica.dev` | `atende123` |
+| Paciente | `paciente@clinica.dev` | `paciente123` |
+
+> [!NOTE]
+> Credenciais destinadas apenas para desenvolvimento, demonstração e avaliação. Altere-as em ambientes de produção.
+
 ### Sobre o projeto
 O sistema é uma plataforma web de gestão para uma clínica de múltiplas especialidades, desenvolvida com arquitetura de microsserviços. Seu objetivo é centralizar o cadastro de pacientes e profissionais de saúde, o agendamento de consultas, o gerenciamento de prontuários eletrônicos e o acompanhamento dos tratamentos.
 
